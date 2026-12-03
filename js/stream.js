@@ -33,10 +33,31 @@ function loadPeer() {
   return loading;
 }
 
+// How sharing our camera is going, in words, for the dev panel.
+const sharing = { camera: 'off', link: 'not sharing', watching: 0 };
+export function sharingStatus() {
+  const camera = sharing.camera === 'on' ? 'camera on' : `camera ${sharing.camera}`;
+  const link = sharing.link === 'sharing' ? `sharing, ${sharing.watching} watching` : sharing.link;
+  return `${camera} · ${link}`;
+}
+const said = (link) => {
+  if (sharing.link === link) return;
+  sharing.link = link;
+  console.info(`[lake] ${link}`);
+};
+
+const ANNOUNCE_MS = 10000;
+const GIVE_UP_MS = 15000; // a picture that hasn't come by then won't: ask again // how often a sharer says so again, in case the room missed it
+
 export class LakeStream {
   constructor() {
     this.people = null; // playhtml.people, once we're in the room
     this.ready = []; // waiting for the room
+  }
+
+  // What our own camera's doing (js/lake.js), for sharingStatus().
+  set cameraState(state) {
+    sharing.camera = state;
   }
 
   // We're in the room (js/main.js).
@@ -59,19 +80,26 @@ export class LakeStream {
     this.shared = stream;
     const turn = (this.shareTurn = (this.shareTurn || 0) + 1);
     const calls = new Map(); // viewer's peer id → its call
+    const count = () => (sharing.watching = calls.size);
+    said(this.people ? 'loading the sharing' : 'waiting for the shared garden');
     this.#once(async () => {
       let Peer;
       try {
+        said('loading the sharing');
         Peer = await loadPeer();
       } catch (err) {
-        return console.warn('[lake] not sharing the camera:', err.message);
+        return said(`not sharing: ${err.message}`);
       }
       if (turn !== this.shareTurn) return;
+      said('connecting to PeerJS');
       const peer = (this.host = new Peer());
       peer.on('open', (id) => {
         if (turn !== this.shareTurn) return;
-        this.#say({ peer: id, at: Date.now() });
-        console.info('[lake] sharing the camera');
+        const me = { peer: id, at: Date.now() };
+        this.#say(me);
+        clearInterval(this.announcing);
+        this.announcing = setInterval(() => this.#say(me), ANNOUNCE_MS);
+        said('sharing');
       });
       // someone at the lake asks for the picture: send it to them
       peer.on('connection', (conn) => {
@@ -79,15 +107,26 @@ export class LakeStream {
           if (!this.shared) return;
           calls.get(conn.peer)?.close();
           calls.set(conn.peer, peer.call(conn.peer, this.shared));
+          count();
         });
         conn.on('close', () => {
           calls.get(conn.peer)?.close();
           calls.delete(conn.peer);
+          count();
         });
       });
       // lost the introducing server for a moment: watchers already connected stay
-      peer.on('disconnected', () => turn === this.shareTurn && !peer.destroyed && peer.reconnect());
-      peer.on('error', (err) => console.warn('[lake] sharing:', err.type || err.message));
+      peer.on('disconnected', () => {
+        if (turn !== this.shareTurn || peer.destroyed) return;
+        said('reconnecting to PeerJS');
+        peer.reconnect();
+      });
+      peer.on('error', (err) => {
+        if (turn !== this.shareTurn) return;
+        // a watcher who's gone isn't a trouble with sharing
+        if (err.type === 'peer-unavailable') return;
+        said(`trouble: ${err.type || err.message}`);
+      });
     });
   }
 
@@ -95,8 +134,11 @@ export class LakeStream {
     if (!this.shared) return;
     this.shared = null;
     this.shareTurn = (this.shareTurn || 0) + 1;
+    clearInterval(this.announcing);
     this.host?.destroy();
     this.host = null;
+    sharing.watching = 0;
+    said('not sharing');
     this.#say(null);
   }
 
@@ -140,6 +182,7 @@ export class LakeStream {
     this.stopListening?.();
     this.stopListening = null;
     clearTimeout(this.retry);
+    clearTimeout(this.waited);
     this.viewer?.destroy();
     this.viewer = null;
     this.following = undefined;
@@ -164,8 +207,11 @@ export class LakeStream {
     }
     if (turn !== this.watchTurn || this.following !== id) return;
     const peer = (this.viewer = new Peer());
-    const again = () => {
+    let showing = false;
+    const again = (why) => {
       if (turn !== this.watchTurn || this.following !== id) return;
+      console.info(`[lake] the shared camera: ${why}, trying again`);
+      clearTimeout(this.waited);
       state('cut');
       clearTimeout(this.retry);
       this.retry = setTimeout(() => {
@@ -174,17 +220,24 @@ export class LakeStream {
         this.#follow(id, turn);
       }, RETRY_MS);
     };
+    clearTimeout(this.waited);
+    this.waited = setTimeout(() => !showing && again('no picture came'), GIVE_UP_MS);
     peer.on('open', () => {
       const conn = peer.connect(id, { reliable: true });
-      conn.on('close', again);
+      conn.on('close', () => again('connection closed'));
     });
     // the sharer calls back with the picture
     peer.on('call', (call) => {
       call.answer();
-      call.on('stream', (stream) => state('on', stream));
-      call.on('close', again);
-      call.on('error', again);
+      call.on('stream', (stream) => {
+        showing = true;
+        clearTimeout(this.waited);
+        console.info('[lake] showing the shared camera');
+        state('on', stream);
+      });
+      call.on('close', () => again('picture stopped'));
+      call.on('error', (err) => again(`picture: ${err.type || err.message}`));
     });
-    peer.on('error', again);
+    peer.on('error', (err) => again(err.type || err.message));
   }
 }

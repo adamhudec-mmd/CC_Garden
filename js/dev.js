@@ -4,6 +4,7 @@ import { settings, update, reset, sprayFringe, sprayRangeOf } from './settings.j
 import { sprayStamp, sprayLine, bufferToImage } from './brush.js';
 import { toRgbTable, ART, DETAIL, DETAILS, BASE } from './config.js';
 import { BRIDGE, bridgeReady } from './printer.js';
+import { sharingStatus } from './stream.js';
 
 // Lifespan slider is logarithmic: 15 seconds … 7 days.
 const MIN_MIN = 0.25;
@@ -115,6 +116,17 @@ function printerStatus(on) {
           (local ? '' : '  (and let this site reach this computer if the browser asks)');
     });
   }
+  return out;
+}
+
+// How sharing the lake's camera is going, kept up to date while it's shown.
+function shareStatus() {
+  const out = el('p', { class: 'dev-note' }, sharingStatus());
+  const timer = setInterval(() => {
+    if (!out.isConnected && out.dataset.shown) return clearInterval(timer);
+    if (out.isConnected) out.dataset.shown = '1';
+    out.textContent = sharingStatus();
+  }, 500);
   return out;
 }
 
@@ -707,6 +719,7 @@ export class DevPanel {
           el('input', { type: 'checkbox', checked: s.lakeShare, onchange: (e) => update({ lakeShare: e.target.checked }) }),
           'share this computer’s camera at the lake with everyone',
         ),
+        shareStatus(),
         el('label', { class: 'dev-row' }, el('span', { class: 'dev-label' }, 'camera'), cameraPicker()),
         el(
           'label',

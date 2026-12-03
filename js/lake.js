@@ -197,6 +197,7 @@ export class LakeScene extends Scene {
       // ours, once it's showing, goes to everyone if it's to be shared
       if (this.camera.state === 'on' && settings.lakeShare) stream.share(this.camera.stream);
       else stream.unshare();
+      stream.cameraState = this.camera.state;
       this.#say();
     });
     this.remote = new Remote(stream, theirs, () => this.#say());
