@@ -61,6 +61,9 @@ export const DEFAULTS = {
   // looking at something else, like the printer, isn't)
   lakeCamera: '',
   lakeMirror: false,
+  // this browser's camera is the lake's, shown to everyone there (js/stream.js);
+  // off, the lake shows whoever's sharing theirs
+  lakeShare: false,
 };
 
 const BLACK = '#161418';

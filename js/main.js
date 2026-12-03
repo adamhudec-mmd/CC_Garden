@@ -8,6 +8,7 @@ import { Album } from './album.js';
 import { Intro } from './intro.js';
 import { TreeScene } from './tree.js';
 import { LakeScene } from './lake.js';
+import { LakeStream } from './stream.js';
 import { TreePlace, GatePlace, LakePlace } from './places.js';
 import { seedFlowers } from './seed.js';
 import { printFlower } from './printer.js';
@@ -178,6 +179,8 @@ async function joinRoom() {
   room.withering.onChange(witheringFromRoom);
   // the album is everyone's too
   album.useRoom(room.album);
+  // and the camera someone's sharing at the lake
+  lakeStream.useRoom(room.people);
   // and everyone else's bees, wherever we are both
   // (resting on a spot at the tree, they sit on their seat there on ours)
   others = new OtherBees(room.people, bee, () => (studio.isOpen ? 'studio' : album.isOpen ? 'album' : here), garden, {
@@ -309,7 +312,8 @@ const tree = new TreeScene(document.getElementById('tree'), {
   bee,
   others: () => others?.sitters('tree') ?? [],
 });
-const lake = new LakeScene(document.getElementById('lake'), { onBack: () => go('garden') });
+const lakeStream = new LakeStream(); // the lake's camera, shared (js/stream.js)
+const lake = new LakeScene(document.getElementById('lake'), { onBack: () => go('garden'), stream: lakeStream });
 const scenes = { gate: intro, tree, lake };
 
 const toTree = new TreePlace(document.getElementById('to-tree'), () => go('tree'));

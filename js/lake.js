@@ -8,10 +8,12 @@
 // coming up out of the bottom edge, in the corner the lake leaves empty, points
 // the way back to the garden, as at the tree.
 //
-// The camera is the laptop's for now: whichever one the browser picks, or the
-// one chosen in dev mode (settings.lakeCamera), which is how a camera plugged
-// in to this computer gets shown instead. It's only on while you're at the
-// lake, and what it sees stays in this browser: nothing is sent anywhere.
+// The camera is one person's, shared with everyone (js/stream.js): the browser
+// where "share this camera" is ticked in dev mode shows its own camera here
+// (whichever one the browser picks, or the one chosen there, which is how a
+// camera plugged in to that computer gets shown) and sends it to everyone else
+// at the lake, live. It's only on while that browser is at the lake. Everyone
+// else's own camera is never asked for.
 
 import { artScale } from './config.js';
 import { loadPicture } from './picture.js';
@@ -36,6 +38,10 @@ const SAYS = {
   unsupported: "this browser can't show a camera",
   lost: 'the camera went away',
   broken: "the camera wouldn't start",
+  // someone else's, shared
+  waiting: 'looking across the water…',
+  resting: 'the lake is resting: nobody is sharing a camera right now',
+  cut: "can't reach the camera just now, trying again…",
 };
 
 // ---------- the camera ----------
@@ -135,16 +141,65 @@ class Camera {
   }
 }
 
+// The camera someone else is sharing (js/stream.js), shown the same way.
+class Remote {
+  constructor(link, video, onChange) {
+    this.link = link;
+    this.video = video;
+    this.onChange = onChange;
+    this.state = 'off'; // off → waiting → on, or resting or cut
+  }
+
+  get showing() {
+    return this.state === 'on' && this.video.readyState >= 2 && this.video.videoWidth > 0;
+  }
+
+  start() {
+    if (this.state !== 'off') return;
+    this.link.watch((state, stream) => {
+      if (state === 'on' && this.video.srcObject !== stream) {
+        this.video.srcObject = stream;
+        this.video.play().catch(() => {});
+      } else if (state !== 'on') {
+        this.video.srcObject = null;
+      }
+      this.#set(state);
+    });
+  }
+
+  stop() {
+    this.link.unwatch();
+    this.video.srcObject = null;
+    this.#set('off');
+  }
+
+  #set(state) {
+    this.state = state;
+    this.onChange();
+  }
+}
+
 // ---------- the place ----------
 
 export class LakeScene extends Scene {
-  constructor(root, { onBack }) {
+  // stream: the camera shared between everyone (js/stream.js)
+  constructor(root, { onBack, stream }) {
     super(root);
     this.onBack = onBack;
     this.way = root.querySelector('.way');
     this.ui = root.querySelector('.lake-ui');
     this.says = root.querySelector('.lake-status');
-    this.camera = new Camera(root.querySelector('.lake-cam'), () => this.#say());
+    this.stream = stream;
+    const ours = root.querySelector('.lake-cam');
+    const theirs = ours.cloneNode();
+    ours.after(theirs);
+    this.camera = new Camera(ours, () => {
+      // ours, once it's showing, goes to everyone if it's to be shared
+      if (this.camera.state === 'on' && settings.lakeShare) stream.share(this.camera.stream);
+      else stream.unshare();
+      this.#say();
+    });
+    this.remote = new Remote(stream, theirs, () => this.#say());
     this.hover = false;
     this.#bind();
     this.boot();
@@ -173,6 +228,17 @@ export class LakeScene extends Scene {
     return (this.state === 'growing' || this.isHere) && !document.hidden;
   }
 
+  // Where the water's picture comes from: our own camera if we're the one
+  // sharing it, else the one being shared.
+  get source() {
+    return settings.lakeShare ? this.camera : this.remote;
+  }
+
+  #stopAll() {
+    this.camera.stop();
+    this.remote.stop();
+  }
+
   #bind() {
     // hovering a pointer or a keyboard focus both count, as at the tree
     this.way.addEventListener('pointerenter', (e) => {
@@ -187,24 +253,26 @@ export class LakeScene extends Scene {
     });
     // the camera's off while nobody's looking (another tab, a closed laptop)
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.camera.stop();
-      else if (this.#wanted) this.camera.start();
+      if (document.hidden) this.#stopAll();
+      else if (this.#wanted) this.source.start();
     });
-    // another camera picked in dev mode, while it's showing
-    let picked = settings.lakeCamera;
+    // another camera picked in dev mode, or sharing ours switched on or off,
+    // while we're at the lake
+    let was = [settings.lakeCamera, settings.lakeShare];
     onSettings(() => {
-      if (settings.lakeCamera === picked) return;
-      picked = settings.lakeCamera;
-      if (this.camera.state === 'off') return;
-      this.camera.stop();
-      if (this.#wanted) this.camera.start();
+      const now = [settings.lakeCamera, settings.lakeShare];
+      if (now[0] === was[0] && now[1] === was[1]) return;
+      was = now;
+      if (this.camera.state === 'off' && this.remote.state === 'off') return;
+      this.#stopAll();
+      if (this.#wanted) this.source.start();
     });
   }
 
   show(opts = {}) {
     this.focusOnArrival = !opts.instant;
     const shown = super.show(opts);
-    if (shown && !document.hidden) this.camera.start();
+    if (shown && !document.hidden) this.source.start();
     return shown;
   }
 
@@ -212,7 +280,7 @@ export class LakeScene extends Scene {
     this.ui.inert = !this.isHere;
     if (this.state === 'away') {
       this.hover = false;
-      this.camera.stop();
+      this.#stopAll();
     }
     // arriving by keyboard: start on the way back, the only thing to press
     if (this.isHere && this.focusOnArrival) {
@@ -225,7 +293,7 @@ export class LakeScene extends Scene {
   // Words over the water while the camera isn't showing (none while coming
   // or going, or once it's on).
   #say() {
-    const { state } = this.camera;
+    const { state } = this.source;
     this.says.textContent = this.isHere && state !== 'on' && state !== 'off' ? SAYS[state] || '' : '';
   }
 
@@ -275,7 +343,7 @@ export class LakeScene extends Scene {
   // water withers or grows grain by grain, so does what the camera shows.
   #camFrame() {
     const { cam, camCtx: c, water } = this;
-    const v = this.camera.video;
+    const v = this.source.video;
     const [x0, y0, x1, y1] = water.box;
     const bw = x1 - x0 + 1;
     const bh = y1 - y0 + 1;
@@ -285,7 +353,7 @@ export class LakeScene extends Scene {
     c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, cam.width, cam.height);
     c.save();
-    if (settings.lakeMirror) {
+    if (settings.lakeMirror && this.source === this.camera) {
       c.translate(x0 + bw / 2, 0);
       c.scale(-1, 1);
       c.translate(-(x0 + bw / 2), 0);
@@ -301,7 +369,7 @@ export class LakeScene extends Scene {
   draw(ctx, t) {
     const { s, at, water } = this;
     const put = (pic, x, y) => ctx.drawImage(pic.canvas, Math.round(x), Math.round(y), pic.w * s, pic.h * s);
-    if (this.camera.showing) ctx.drawImage(this.#camFrame(), at.x, at.y, water.w * s, water.h * s);
+    if (this.source.showing) ctx.drawImage(this.#camFrame(), at.x, at.y, water.w * s, water.h * s);
     else put(water, at.x, at.y);
     put(this.lake, at.x, at.y);
 

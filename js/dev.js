@@ -701,6 +701,12 @@ export class DevPanel {
         'section',
         {},
         el('h3', {}, 'lake camera'),
+        el(
+          'label',
+          { class: 'dev-check' },
+          el('input', { type: 'checkbox', checked: s.lakeShare, onchange: (e) => update({ lakeShare: e.target.checked }) }),
+          'share this computer’s camera at the lake with everyone',
+        ),
         el('label', { class: 'dev-row' }, el('span', { class: 'dev-label' }, 'camera'), cameraPicker()),
         el(
           'label',
@@ -711,7 +717,7 @@ export class DevPanel {
         el(
           'p',
           { class: 'dev-note' },
-          'on only while you’re at the lake; what it sees stays in this browser. a camera plugged in to this computer is listed here once the lake has been allowed a camera.',
+          'shared, it’s on while this browser is at the lake, and everyone at the lake sees it live. a camera plugged in to this computer is listed here once the lake has been allowed a camera.',
         ),
       ),
 
