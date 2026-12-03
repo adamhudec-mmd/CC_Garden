@@ -1,17 +1,18 @@
-import { ART } from './config.js';
 import { Flower } from './flower.js';
 import { Garden } from './garden.js';
 import { Studio } from './studio.js';
 import { DevPanel } from './dev.js';
 import { Bee } from './bee.js';
+import { OtherBees } from './bees.js';
 import { Album } from './album.js';
 import { Intro } from './intro.js';
 import { TreeScene } from './tree.js';
 import { TreePlace, GatePlace } from './places.js';
 import { seedFlowers } from './seed.js';
 import { printFlower } from './printer.js';
-import { settings, onSettings, lifespanMs, update as updateSettings, DEFAULTS } from './settings.js';
+import { settings, onSettings, lifespanMs, update, DEFAULTS } from './settings.js';
 import * as store from './store.js';
+import { connect } from './shared.js';
 
 // ---------- static film grain ----------
 // Two tiles: dark specks to multiply over light backgrounds, light specks to
@@ -44,16 +45,151 @@ function applyLook() {
   grain.style.backgroundImage = lum < 110 ? GRAIN.dark : GRAIN.light;
   grain.style.mixBlendMode = lum < 110 ? "screen" : "multiply";
   document.body.style.background = settings.background;
+  applyTextSpray();
+}
+
+// The fine spray on the album's words, as set in dev mode.
+function applyTextSpray() {
+  const f = document.getElementById('spray-fine');
+  if (!f) return;
+  const { thick, soft, grain, ink } = settings.textSpray;
+  f.querySelector('feMorphology').setAttribute('radius', String(thick));
+  f.querySelector('feGaussianBlur').setAttribute('stdDeviation', String(soft));
+  f.querySelector('feTurbulence').setAttribute('baseFrequency', String(grain));
+  f.querySelector('feComposite[operator="arithmetic"]').setAttribute('k4', String(ink));
+}
+
+// ---------- one garden for everyone ----------
+
+// The garden lives in a shared room (js/shared.js) that everyone's garden
+// follows. Until it answers, nothing is shown (the gate covers the garden on
+// arrival anyway); if it can't be reached, this browser gardens alone, in its
+// own localStorage, the way it used to.
+let mode = 'connecting'; // → 'shared' | 'alone'
+let room = null;
+const early = []; // flowers planted before the room answered
+
+// localStorage keeps only the garden of someone gardening alone, so the shared
+// garden never overwrites it
+const save = () => {
+  if (mode === 'alone') store.save(garden.flowers);
+};
+
+// Something happened to some flowers here: tell the room.
+function changed(kind, flowers) {
+  if (mode === 'alone') return save();
+  if (mode === 'connecting') {
+    for (const f of flowers) {
+      const i = early.indexOf(f);
+      if (kind === 'plant') early.push(f);
+      else if (kind !== 'move' && i >= 0) early.splice(i, 1);
+    }
+    return;
+  }
+  if (kind === 'plant') room.flowers.putMany(flowers.map(store.toRecord));
+  else if (kind === 'move') room.flowers.patch(Object.fromEntries(flowers.map((f) => [f.id, { nx: f.nx, ny: f.ny }])));
+  else for (const f of flowers) room.flowers.remove(f.id);
+}
+
+// A flower was redrawn here.
+function redrawn(f) {
+  if (mode === 'shared') room.flowers.put(store.toRecord(f));
+  else save();
+}
+
+// The room changed (anyone's doing, ours included): make the garden match it.
+function fromRoom(records) {
+  const here = new Map(garden.flowers.map((f) => [f.id, f]));
+  const next = [];
+  for (const r of Object.values(records)) {
+    if (!store.isRecord(r)) continue;
+    try {
+      let f = here.get(r.id);
+      if (!f) {
+        f = new Flower({ ...r, pixels: store.decodeGrid(r.pixels, store.sizeOf(r)) });
+      } else {
+        if (f.rev !== r.rev) f.replace({ ...r, pixels: store.decodeGrid(r.pixels, store.sizeOf(r)) });
+        // being tended here, its clock is held back until we let go of it
+        else if (f.pausedAt == null) f.tendedAt = r.tendedAt;
+        // the one we're carrying stays in our hand
+        if (f !== garden.dragging) Object.assign(f, { nx: r.nx, ny: r.ny });
+      }
+      next.push(f);
+    } catch {
+      /* a record we can't read: leave it out */
+    }
+  }
+  garden.setFlowers(next);
+}
+
+// The withering settings are the room's, so a flower withers on the same
+// clock for everyone.
+const WITHERING = ['lifespanMin', 'fastAt', 'fastMs', 'stemMs'];
+const witheringOf = (s) => Object.fromEntries(WITHERING.map((k) => [k, s[k]]));
+let fromTheRoom = false; // a settings change that came from the room, not from here
+
+function witheringFromRoom(values) {
+  const patch = {};
+  for (const k of WITHERING) if (Number.isFinite(values[k]) && values[k] !== settings[k]) patch[k] = values[k];
+  if (!Object.keys(patch).length) return;
+  fromTheRoom = true;
+  try {
+    update(patch);
+  } finally {
+    fromTheRoom = false;
+  }
+}
+
+async function joinRoom() {
+  try {
+    room = await connect();
+  } catch (err) {
+    console.info('[garden] the shared garden is out of reach, gardening alone:', err?.message || err);
+    gardenAlone();
+    return;
+  }
+  // a new room starts with the default withering
+  const w = room.withering.get();
+  if (WITHERING.some((k) => !Number.isFinite(w[k]))) room.withering.set(witheringOf(DEFAULTS));
+  witheringFromRoom(room.withering.get());
+
+  mode = 'shared';
+  // a brand-new room gets a few flowers, so the first visitor isn't alone
+  if (!room.meta.get().seeded && !Object.keys(room.flowers.get()).length) {
+    room.meta.set({ seeded: true });
+    room.flowers.putMany(seedFlowers().map((r) => store.toRecord(new Flower(r))));
+  }
+  room.flowers.putMany(early.splice(0).map(store.toRecord));
+  fromRoom(room.flowers.get());
+  room.flowers.onChange(fromRoom);
+  room.withering.onChange(witheringFromRoom);
+  // the album is everyone's too
+  album.useRoom(room.album);
+  // and everyone else's bees, wherever we are both
+  new OtherBees(room.people, bee, () => (studio.isOpen ? 'studio' : album.isOpen ? 'album' : here), garden);
+  console.info('[garden] in the shared garden');
+}
+
+// Every flower out of the garden (from dev mode): out of everyone's, in the
+// shared garden. It stays empty; it isn't sown again with the first flowers.
+function clearGarden() {
+  early.length = 0;
+  if (mode === 'shared') room.flowers.clear();
+  else {
+    garden.setFlowers([]);
+    save();
+  }
+}
+
+function gardenAlone() {
+  mode = 'alone';
+  let records = store.load();
+  if (records === null) records = seedFlowers();
+  garden.setFlowers([...records.map((r) => new Flower(r)), ...early.splice(0)]);
+  save();
 }
 
 // ---------- wiring ----------
-
-// Nothing is written until we know where the garden lives (shared, or only
-// this browser), so a slow connection can't overwrite either one.
-let rooted = false;
-const save = (extra) => {
-  if (rooted) store.save(garden.flowers, extra);
-};
 
 const garden = new Garden(document.getElementById('garden'), {
   onTend(flower) {
@@ -62,7 +198,7 @@ const garden = new Garden(document.getElementById('garden'), {
     studio.open(flower, flower.remaining(now));
     settle();
   },
-  onChange: save,
+  onChange: changed,
 });
 
 const studio = new Studio({
@@ -78,15 +214,14 @@ const studio = new Studio({
       return;
     }
     flower.tend(pixels, colors, Date.now());
-    // someone else may have picked it, or it withered, while it was being tended
-    if (garden.has(flower)) save();
-    else garden.add(flower);
+    redrawn(flower);
   },
   onLeave(flower) {
     settle();
     if (!flower) return;
     flower.resume(Date.now());
-    save();
+    // the time spent tending it doesn't count, for anyone
+    if (mode === 'shared') room.flowers.patch({ [flower.id]: { tendedAt: flower.tendedAt } });
   },
   // keeping a flower picks it: into the album, out of the garden
   onKeep(pixels, colors, flower) {
@@ -103,100 +238,48 @@ document.getElementById('draw').addEventListener('click', () => {
   settle();
 });
 
-// ---------- the flowers: one garden for everyone ----------
+joinRoom();
 
-// Bring the garden in line with the shared one, after a change anyone made
-// (us included). This only reads: it never writes back.
-let hearing = false;
-function hearShared({ changes, removed, lifespanMin, lifespanChanged }) {
-  // everyone's flowers wither at the same speed, or they'd disagree on which are gone
-  if (lifespanChanged) {
-    const min = lifespanMin || DEFAULTS.lifespanMin;
-    if (min !== settings.lifespanMin) {
-      hearing = true;
-      updateSettings({ lifespanMin: min });
-      hearing = false;
-    }
-  }
-
-  const now = Date.now();
-  const byId = new Map(garden.flowers.map((f) => [f.id, f]));
-  for (const id of removed) byId.delete(id);
-  for (const { record: r, fields } of changes) {
-    const has = (k) => !fields || fields.has(k);
-    const f = byId.get(r.id);
-    if (!f) {
-      // withered while nobody was looking: let it go without growing it first
-      if (now - r.tendedAt >= lifespanMs()) continue;
-      const pixels = store.decodeDrawing(r, ART * ART);
-      if (pixels) byId.set(r.id, new Flower({ ...r, pixels }));
-      continue;
-    }
-    if (store.changesDrawing(fields)) {
-      const pixels = store.decodeDrawing(r, ART * ART);
-      if (pixels) f.setDrawing(pixels, r.colors, r.seed);
-    }
-    if (has('tendedAt')) f.tendedAt = r.tendedAt;
-    if (has('bornAt') && typeof r.bornAt === 'number') f.bornAt = r.bornAt;
-    // a flower in your hand stays in your hand
-    if (f !== garden.dragging) {
-      if (has('nx')) f.nx = r.nx;
-      if (has('ny')) f.ny = r.ny;
-    }
-  }
-  garden.setFlowers([...byId.values()]);
-}
-
-store.connect(hearShared).then((shared) => {
-  rooted = true;
-  if (shared) {
-    if (store.claimSeeding()) {
-      garden.setFlowers([...garden.flowers, ...seedFlowers().map((r) => new Flower(r))]);
-    }
-  } else {
-    // out of reach: this visit's garden is this browser's own, as it was before
-    let records = store.load(ART * ART);
-    if (records === null) records = seedFlowers();
-    garden.setFlowers([...garden.flowers, ...records.map((r) => new Flower(r))]);
-  }
-  // also lets go of flowers that withered while nobody was here
-  save();
-});
-
-// When the withering speed changes, every flower keeps how far along it is.
+// When the withering speed is changed here, every flower keeps how far along
+// it is, for everyone. (A change from the room comes with the flowers' clocks
+// already moved by whoever made it.)
 let lastLifespan = lifespanMs();
 onSettings(() => {
   applyLook();
   const next = lifespanMs();
-  if (next === lastLifespan) return;
-  const prev = lastLifespan;
-  lastLifespan = next;
-  // the shared garden changed speed: its flowers already came rescaled with it
-  if (hearing) return;
-  const now = Date.now();
-  for (const f of garden.flowers) {
-    const at = f.pausedAt ?? now;
-    const progress = (at - f.tendedAt) / prev;
-    f.tendedAt = at - progress * next;
+  if (next !== lastLifespan && !fromTheRoom) {
+    const now = Date.now();
+    for (const f of garden.flowers) {
+      const at = f.pausedAt ?? now;
+      const progress = (at - f.tendedAt) / lastLifespan;
+      f.tendedAt = at - progress * next;
+    }
+    if (mode === 'shared') room.flowers.patch(Object.fromEntries(garden.flowers.map((f) => [f.id, { tendedAt: f.pausedAt == null ? f.tendedAt : f.tendedAt + (now - f.pausedAt) }])));
+    else save();
   }
-  save({ lifespanMin: settings.lifespanMin });
+  lastLifespan = next;
+  if (mode === 'shared' && !fromTheRoom) {
+    const mine = witheringOf(settings);
+    const theirs = room.withering.get();
+    if (WITHERING.some((k) => mine[k] !== theirs[k])) room.withering.set(mine);
+  }
 });
 
 applyLook();
-new DevPanel();
-new Bee();
+new DevPanel({ exportAlbum: () => album.downloadPng(), clearGarden, clearAlbum: () => album.clear() });
+const bee = new Bee();
 
 // keep the stored state fresh if the tab is closed mid-tend
 window.addEventListener('pagehide', save);
 
 // ---------- the world ----------
 
-// Three places, joined up: the gate (the way in), the garden and the tree at
+// Three places, joined up: the gate (the way in), the garden, and the tree at
 // the back of it. The gate and the tree are laid over the garden, growing in
 // when you go to them and withering away when you leave (scene.js). Each place
 // has its own address, so the browser's back and forward walk between them:
-// the gate is the bare address, the others are #garden and #tree. /#draw
-// opens straight into the studio and /#album into the album, both in the garden.
+// the gate is the bare address, the others are #garden and #tree. /#draw opens
+// straight into the studio and /#album into the album, both in the garden.
 
 const dock = document.querySelector('.dock');
 const ways = document.querySelector('.places');
@@ -209,8 +292,7 @@ const toTree = new TreePlace(document.getElementById('to-tree'), () => go('tree'
 const toGate = new GatePlace(document.getElementById('to-gate'), () => go('gate'));
 for (const place of [toTree, toGate]) place.ready.then(() => garden.addPlace(place), () => {});
 
-const placeOf = (hash) =>
-  hash === '#tree' ? 'tree' : ['#garden', '#draw', '#album'].includes(hash) ? 'garden' : 'gate';
+const placeOf = (hash) => (hash === '#tree' ? 'tree' : ['#garden', '#draw', '#album'].includes(hash) ? 'garden' : 'gate');
 const addressOf = (place) => (place === 'gate' ? location.pathname + location.search : `#${place}`);
 
 let here = placeOf(location.hash);

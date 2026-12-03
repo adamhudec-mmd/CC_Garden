@@ -1,4 +1,4 @@
-import { ART, DRY_BAND, DUST, ASH, LEGACY_PALETTE, toRgbTable, toNeon } from "./config.js";
+import { ART, DETAIL, DRY_BAND, DUST, ASH, LEGACY_PALETTE, toRgbTable, toNeon } from "./config.js";
 import { settings, lifespanMs, isStemColor } from "./settings.js";
 import { makeWitherField, makeDissolveField, randomSeed } from './noise.js';
 import { growStem } from './stems.js';
@@ -29,9 +29,13 @@ export function paintWithered(d, pixels, rgb, { field, grainA, grainB }, w, stem
       continue;
     }
     let c = live[v];
-    if (w > 0 && f < w + DRY_BAND) {
+    // The drying edge widens as the withering gets going, up to DRY_BAND: at
+    // full width from the start, a fresh flower would show dry grains (about
+    // 4% of it) the moment it began to wither, a split second after planting.
+    const band = Math.min(DRY_BAND, w);
+    if (w > 0 && f < w + band) {
       // inside the drying edge: the closer to the erosion, the more grains turn
-      const t = (f - w) / DRY_BAND;
+      const t = (f - w) / band;
       if (grainA[i] > t) c = grainB[i] < 0.4 ? ASH : dry[v];
     }
     d[j] = c[0];
@@ -41,9 +45,12 @@ export function paintWithered(d, pixels, rgb, { field, grainA, grainB }, w, stem
   }
 }
 
+const newRev = () => Math.random().toString(36).slice(2, 10);
+
 export class Flower {
-  constructor({ id, nx, ny, seed, tendedAt, bornAt, pixels, colors }) {
+  constructor({ id, rev, nx, ny, seed, tendedAt, bornAt, pixels, colors }) {
     this.id = id || Math.random().toString(36).slice(2, 10);
+    this.rev = rev || newRev();
     this.nx = nx;
     this.ny = ny;
     this.seed = seed ?? randomSeed();
@@ -51,7 +58,7 @@ export class Flower {
     // when it was planted: tending it starts its withering over, but it's
     // still the same flower, kept alive since then. Flowers from before this
     // was kept count from when they were last tended.
-    this.bornAt = bornAt ?? this.tendedAt;
+    this.bornAt = Number.isFinite(bornAt) ? bornAt : this.tendedAt;
     // pixel value v is drawn in colors[v - 1]; each flower keeps its own
     this.colors = toNeon(colors && colors.length ? colors : LEGACY_PALETTE);
     this.pixels = pixels;
@@ -68,7 +75,7 @@ export class Flower {
 
   #rebuild() {
     this.rgb = toRgbTable(this.colors);
-    Object.assign(this, makeWitherField(ART, this.seed));
+    Object.assign(this, makeWitherField(ART, this.seed, DETAIL));
     this.level = -1;
     this.bloomGone = -1;
     this.stemGone = -1;
@@ -105,7 +112,7 @@ export class Flower {
     canvas.width = ART;
     canvas.height = stem.h;
     const ctx = canvas.getContext('2d');
-    const decay = makeDissolveField(ART, stem.h, (this.seed + 1) >>> 0);
+    const decay = makeDissolveField(ART, stem.h, (this.seed + 1) >>> 0, DETAIL);
     this.stem = {
       ...stem,
       ...decay,
@@ -240,14 +247,17 @@ export class Flower {
     this.tendedAt = now;
     this.pausedAt = null;
     this.seed = randomSeed();
+    this.rev = newRev();
     this.#rebuild();
   }
 
-  // Someone else redrew it, somewhere else: take their drawing as it is.
-  setDrawing(pixels, colors, seed) {
+  // Someone elsewhere redrew it: take their version as it is.
+  replace({ rev, pixels, colors, seed, tendedAt }) {
+    this.rev = rev;
     this.pixels = pixels;
-    this.colors = toNeon(colors);
+    this.colors = toNeon(colors.length ? colors : LEGACY_PALETTE);
     this.seed = seed;
+    this.tendedAt = tendedAt;
     this.#rebuild();
   }
 
@@ -256,7 +266,7 @@ export class Flower {
     const ix = Math.floor(lx);
     const iy = Math.floor(ly);
     const st = this.stem;
-    const R = 4;
+    const R = Math.round(4 * DETAIL);
     for (let dy = -R; dy <= R; dy++) {
       const y = iy + dy;
       for (let dx = -R; dx <= R; dx++) {

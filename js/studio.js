@@ -1,6 +1,6 @@
 import { ART, toRgbTable } from './config.js';
 import { sprayStamp, sprayLine, bufferToImage } from './brush.js';
-import { settings, onSettings, randomColor, randomBrush, isStemColor } from './settings.js';
+import { settings, onSettings, randomColor, randomBrush, isStemColor, sprayFringe } from './settings.js';
 import { drawStem } from './stems.js';
 import { sprayedEdge, paperEdge, randomSeed } from './noise.js';
 
@@ -22,6 +22,7 @@ export class Studio {
     this.onKeep = onKeep;
     this.el = document.getElementById('studio');
     this.paper = document.getElementById('paper');
+    this.paper.width = this.paper.height = ART; // (index.html says 144: the grid at fineness 1)
     this.ctx = this.paper.getContext('2d');
     this.img = this.ctx.createImageData(ART, ART);
     this.buf = new Uint8Array(ART * ART);
@@ -76,7 +77,7 @@ export class Studio {
     this.#setErasing(false);
     // a new drawing starts from one of the predefined stems
     if (!flower && settings.stems) {
-      drawStem(this.buf, this.#indexOf(settings.stemColor));
+      drawStem(this.buf, this.#indexOf(settings.stemColor), Math.random, sprayFringe(0.5));
       this.hex = settings.stemColor; // so the first stroke differs from the stem
     }
     this.#clip();
@@ -127,7 +128,7 @@ export class Studio {
   }
 
   #pickBrush() {
-    this.radius = randomBrush();
+    ({ r: this.radius, range: this.sprayRange } = randomBrush());
   }
 
   // ---------- ui ----------
@@ -296,7 +297,7 @@ export class Studio {
       }
       this.#snapshot();
       last = this.#toArt(e);
-      sprayStamp(this.buf, ART, last[0], last[1], this.#radius(e), this.erasing ? 0 : this.value);
+      sprayStamp(this.buf, ART, last[0], last[1], this.#radius(e), this.erasing ? 0 : this.value, Math.random, sprayFringe(this.sprayRange));
       this.#clip();
       this.#render();
     });
@@ -304,9 +305,10 @@ export class Studio {
     p.addEventListener('pointermove', (e) => {
       if (!last) return;
       const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      const fringe = sprayFringe(this.sprayRange);
       for (const ev of events.length ? events : [e]) {
         const pt = this.#toArt(ev);
-        sprayLine(this.buf, ART, last[0], last[1], pt[0], pt[1], this.#radius(ev), this.erasing ? 0 : this.value);
+        sprayLine(this.buf, ART, last[0], last[1], pt[0], pt[1], this.#radius(ev), this.erasing ? 0 : this.value, Math.random, fringe);
         last = pt;
       }
       this.#clip();

@@ -6,16 +6,18 @@
 // brother-printer/label.py. It's off unless switched on in dev mode, and only
 // in that one browser, so nobody else's browser goes looking for a printer.
 
-import { ART, hexToRgb } from './config.js';
+import { ART, BASE, DETAIL, hexToRgb } from './config.js';
 import { settings } from './settings.js';
 
 export const BRIDGE = 'http://127.0.0.1:8010';
 
-// Printer dots per art px. A 54 mm roll is 590 dots across, so the 144 px
-// sheet already comes close to the roll's width with hard-edged grains, and
-// label.py only has to stretch it a little to fit.
+// Printer dots per BASE px. A 54 mm roll is 590 dots across, so the 144 px
+// sheet already comes close to the roll's width, and label.py only has to
+// stretch it a little to fit. Drawings are DETAIL art px per BASE px
+// (js/config.js), so one art px is SCALE / DETAIL dots: the label is the same
+// size at every DETAIL, only the grain gets finer.
 const SCALE = 4;
-// blank art px kept above and below the drawing
+// blank BASE px kept above and below the drawing
 const MARGIN = 6;
 // The palest a colour may print, 0 (black) … 255 (white). Neon yellow is
 // nearly as light as the paper, so every colour is darkened a little to keep
@@ -83,8 +85,9 @@ export async function flowerImage(pixels, colors, when = new Date()) {
     bottom = y;
   }
   if (bottom < 0) return null;
-  top = Math.max(0, top - MARGIN);
-  bottom = Math.min(ART - 1, bottom + MARGIN);
+  const margin = Math.round(MARGIN * DETAIL);
+  top = Math.max(0, top - margin);
+  bottom = Math.min(ART - 1, bottom + margin);
   const h = bottom - top + 1;
 
   const art = document.createElement('canvas');
@@ -107,14 +110,15 @@ export async function flowerImage(pixels, colors, when = new Date()) {
   const wh = words.height * WORDS.scale;
 
   const out = document.createElement('canvas');
-  out.width = ART * SCALE;
-  out.height = h * SCALE + WORDS.gap + wh + WORDS.below;
+  const artH = Math.round((h * SCALE) / DETAIL); // in dots
+  out.width = BASE * SCALE;
+  out.height = artH + WORDS.gap + wh + WORDS.below;
   const ctx = out.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(art, 0, 0, ART * SCALE, h * SCALE);
-  ctx.drawImage(words, Math.round((out.width - ww) / 2), h * SCALE + WORDS.gap, ww, wh);
+  ctx.drawImage(art, 0, 0, out.width, artH);
+  ctx.drawImage(words, Math.round((out.width - ww) / 2), artH + WORDS.gap, ww, wh);
   return out.toDataURL('image/png');
 }
 

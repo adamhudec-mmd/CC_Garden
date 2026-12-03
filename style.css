@@ -76,6 +76,8 @@ html.bee-cursor, html.bee-cursor *:not(#paper) { cursor: none !important; }
   will-change: transform;
 }
 .bee.shown { display: block; }
+/* other people's bees (js/bees.js) fly just under your own */
+.bee.other { z-index: 999; }
 
 /* ---------- buttons ---------- */
 
@@ -97,6 +99,8 @@ button { font: inherit; color: inherit; }
 .word:hover { transform: rotate(-3deg) translateY(-1px); }
 .word:active { transform: translateY(1px); }
 .word:disabled { opacity: 0.3; transform: none; }
+/* the shovel stays solid even before there's anything to plant (it just doesn't plant yet) */
+#plant:disabled { opacity: 1; }
 .word:focus-visible { outline: none; text-decoration: underline 2px; text-underline-offset: 6px; }
 html[data-dark="true"] .word { color: #f0ecff; }
 
@@ -126,7 +130,8 @@ html[data-dark="true"] .word { color: #f0ecff; }
 #draw { --glyph: image-set(url("img/icon-pencil-big.png") 1x, url("img/icon-pencil-big@2x.png") 2x); }
 #leave { --glyph: image-set(url("img/icon-x-big.png") 1x, url("img/icon-x-big@2x.png") 2x); }
 #keep { --glyph: image-set(url("img/icon-book-big.png") 1x, url("img/icon-book-big@2x.png") 2x); }
-#plant { --glyph: image-set(url("img/icon-konev-big.png") 1x, url("img/icon-konev-big@2x.png") 2x); }
+#plant { --glyph: image-set(url("img/icon-shovel-big.png") 1x, url("img/icon-shovel-big@2x.png") 2x); } /* planting: a shovel (source _assets/shovel.png) */
+#studio #plant .glyph { width: 100px; height: 100px; } /* a bit bigger than the other icons (its images are 100 / 200 px) */
 .word.icon:focus-visible { text-decoration: none; box-shadow: inset 0 -2px 0 currentColor; }
 /* the browser wouldn't store another flower: said in words next to the book */
 .icon[data-note]::after { content: attr(data-note); font-size: 22px; filter: url(#spray); }
@@ -258,12 +263,27 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
    the top and bottom of the screen. The paper scrolls with the flowers and
    never ends, so the album reads as endless. */
 #album {
-  --strip: min(460px, calc(100vw - 24px));
-  /* one art pixel: a whole 144 px drawing would fill 55% of the stream */
-  --px: calc(var(--strip) * 0.55 / 144);
+  --cols: 3; /* set from dev mode (js/album.js) */
+  --gap: 15px; /* empty space above and below the paper, also from dev mode */
+  --title-space: 63px; /* room on the paper above the word "album", also from dev mode */
+  /* the paper strip at its one-column size: its grain is drawn at this scale */
+  --sheet: min(460px, calc(100vw - 24px));
+  /* the stream widens for more columns, as far as the screen goes */
+  --strip: min(calc(var(--cols) * 340px + 120px), calc(100vw - 24px));
+  /* one column of the stream's solid middle (82% of it), less the gaps between columns */
+  --col: calc((var(--strip) * 0.82 - (var(--cols) - 1) * 24px) / var(--cols));
+  /* one art pixel: a whole 144 px drawing fills two thirds of a column
+     (in one column, 55% of the stream, as it always was) */
+  --px: calc(var(--col) * 0.67 / 144);
   position: fixed;
   inset: 0;
   z-index: 5;
+  /* the paper sits in the middle with a gap above and below it, the bottom
+     one reached only once it's scrolled to the end */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--gap) 0;
   overflow-y: auto; /* scrolls from anywhere, not only over the paper */
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -273,18 +293,17 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
 #album::-webkit-scrollbar { display: none; }
 
 .stream {
+  flex: none;
   width: var(--strip);
   min-height: 100%;
-  margin: 0 auto;
-  /* the strip's solid white middle is 84% of its width; content stays in it.
-     Half a screen of empty paper after the last flower: the stream goes on. */
-  padding: 72px 9% 50vh;
-  background: url("img/strip.png") center top / 100% auto repeat-y;
-  image-rendering: pixelated;
+  /* Content stays in the middle 82%. A little paper after the last flower,
+     then the sheet ends. The paper itself, its grainy edge and the yellow line
+     round it are painted by js/deco.js, its edge following the line's waves. */
+  padding: var(--title-space) 9% 130px;
   animation: lift-in 260ms cubic-bezier(.2,.8,.2,1) both;
 }
 
-/* leave · count, on the veil either side of the stream */
+/* leave, on the veil beside the stream */
 .album-actions {
   position: fixed;
   z-index: 1;
@@ -305,15 +324,7 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   font-size: 30px;
   font-weight: 700;
   color: var(--ink);
-  filter: url(#spray);
-}
-
-.album-count {
-  padding: 6px 10px;
-  font-size: 22px;
-  font-weight: 700;
-  color: #6f6a76;
-  filter: url(#spray);
+  filter: url(#spray-fine); /* the fine spray: small words stay readable */
 }
 
 .album-empty {
@@ -322,7 +333,7 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   font-size: 28px;
   font-weight: 700;
   color: var(--ink);
-  filter: url(#spray);
+  filter: url(#spray-fine); /* the fine spray: small words stay readable */
 }
 .album-empty small {
   display: block;
@@ -332,14 +343,37 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   color: #6f6a76;
 }
 
+.stream { position: relative; }
+/* the paper and its sprayed yellow line (js/deco.js), behind the flowers;
+   painted in a stack of canvases, so a long album needs no giant one */
+.album-frame {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.album-frame canvas {
+  position: absolute;
+  left: 0;
+  image-rendering: pixelated;
+}
+/* one art px of the album, measured by js/album.js */
+.album-probe {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  width: calc(var(--px) * 1000);
+  height: 0;
+}
 .kept {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 44px;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  justify-items: center;
+  align-items: end; /* each row's flowers stand on one line */
+  gap: 44px 24px;
 }
 /* laid down by hand: alternately a little left and right */
 .kept-flower {
@@ -349,8 +383,9 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   gap: 4px;
   max-width: 100%;
 }
-.kept-flower:nth-child(odd) { transform: translateX(-8%); }
-.kept-flower:nth-child(even) { transform: translateX(8%); }
+/* in a single column they're laid down a little left and right in turn */
+#album[data-cols="1"] .kept-flower:nth-child(odd) { transform: translateX(-8%); }
+#album[data-cols="1"] .kept-flower:nth-child(even) { transform: translateX(8%); }
 .kept-flower canvas {
   width: calc(var(--px) * var(--w));
   max-width: 100%;
@@ -362,7 +397,7 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   font-size: 20px;
   font-weight: 700;
   color: #6f6a76;
-  filter: url(#spray);
+  filter: url(#spray-fine); /* the fine spray: small words stay readable */
 }
 
 /* ---------- places ---------- */
@@ -525,10 +560,11 @@ html[data-dark="true"] #dev-toggle { color: #f0ecff; box-shadow: inset 0 0 0 1px
 #dev {
   position: fixed;
   top: 16px;
-  right: 16px;
+  left: 16px; /* moved by dragging its header (js/dev.js) */
   z-index: 20;
   width: min(300px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+  /* stops above the dev button, which sits below it at the bottom left */
+  max-height: calc(100vh - 86px);
   overflow-y: auto;
   padding: 14px 16px 16px;
   background: rgba(251, 248, 241, 0.95);
@@ -540,7 +576,11 @@ html[data-dark="true"] #dev-toggle { color: #f0ecff; box-shadow: inset 0 0 0 1px
 #dev[hidden] { display: none; }
 #dev section { padding: 10px 0; border-top: 1px solid rgba(42, 37, 48, 0.12); }
 #dev h3 { margin: 0 0 8px; font-size: 11px; font-weight: 500; color: var(--ink-soft); text-transform: lowercase; }
-.dev-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; }
+.dev-head {
+  display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px;
+  cursor: grab; touch-action: none; user-select: none;
+}
+#dev.dragging .dev-head { cursor: grabbing; }
 .dev-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .dev-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--ink); }
 .dev-label { width: 56px; color: var(--ink-soft); }
@@ -551,7 +591,13 @@ html[data-dark="true"] #dev-toggle { color: #f0ecff; box-shadow: inset 0 0 0 1px
 .dev-note { margin: 4px 0; color: var(--ink-soft); overflow-wrap: anywhere; }
 #dev input[type="color"] { width: 30px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
 .dev-brush-wrap { width: 30px; height: 30px; display: grid; place-items: center; }
+.dev-brush-item + .dev-brush-item { margin-top: 6px; }
+/* a brush's own spray range, tucked under its size */
+.dev-row.dev-sub { margin-top: 0; padding-left: 38px; }
+.dev-row.dev-sub .dev-label { width: auto; min-width: 56px; }
 .dev-brush { width: 30px; height: 30px; image-rendering: pixelated; }
+.dev-strokes-wrap { margin: 2px 0 8px; background: #fff; cursor: pointer; }
+.dev-strokes { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 .dev-x {
   border: 0; background: transparent; cursor: pointer; padding: 2px 6px;
   font-size: 15px; line-height: 1; color: var(--ink-soft);
@@ -563,6 +609,9 @@ html[data-dark="true"] #dev-toggle { color: #f0ecff; box-shadow: inset 0 0 0 1px
   cursor: pointer; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px;
 }
 .dev-add:hover { color: var(--ink); }
+.dev-danger { display: block; }
+.dev-danger.armed { color: #e8141c; font-weight: 700; }
+.dev-note { margin: 0 0 2px; font-size: 12px; color: var(--ink-soft); }
 #dev footer { padding-top: 10px; border-top: 1px solid rgba(42, 37, 48, 0.12); }
 
 /* ---------- film grain over everything ---------- */

@@ -1,11 +1,16 @@
-import { ART, artScale } from './config.js';
+import { ART, DETAIL, artScale } from './config.js';
 import { Flower } from './flower.js';
 import { settings } from "./settings.js";
+import { smoothDamp } from './bee.js';
+
+const CARRY_GLIDE_S = 0.12; // how long a flower someone else carries takes to catch up with their hand
+const DROP_WAIT_MS = 2000; // after they let go, how long it waits for where they put it down
 
 // The garden is exactly one screen: no scrolling, flowers are placed by
 // fractions of the viewport so they keep their spots when it resizes. At the
 // back of it stand the places it leads to (places.js), behind the flowers.
 export class Garden {
+  // onChange(kind, flowers): 'plant', 'move', 'remove' or 'gone' (withered away)
   constructor(canvas, { onTend, onChange }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -34,7 +39,8 @@ export class Garden {
     this.canvas.width = Math.round(this.w * dpr);
     this.canvas.height = Math.round(this.h * dpr);
     // every flower is drawn at the same size, which only follows the screen
-    this.scale = artScale(this.w, this.h);
+    this.scale = artScale(this.w, this.h); // per BASE px, for the places
+    this.flowerScale = this.scale / DETAIL; // per art px of a drawing
     for (const p of this.places) p.layout(this.w, this.h, this.scale);
   }
 
@@ -65,17 +71,6 @@ export class Garden {
     this.flowers = list;
     if (!list.includes(this.hovered)) this.hovered = null;
     this.#sort();
-  }
-
-  has(flower) {
-    return this.flowers.includes(flower);
-  }
-
-  // Put a flower (back) into the ground where it stands.
-  add(flower) {
-    this.flowers.push(flower);
-    this.#sort();
-    this.onChange();
   }
 
   #sort() {
@@ -116,24 +111,67 @@ export class Garden {
 
   plant(pixels, colors) {
     const f = new Flower({ ...this.findSpot(), pixels, colors, tendedAt: Date.now() });
-    this.add(f);
+    this.flowers.push(f);
+    this.#sort();
+    this.onChange('plant', [f]);
     return f;
   }
 
   remove(flower) {
     this.flowers = this.flowers.filter((f) => f !== flower);
     if (this.hovered === flower) this.hovered = null;
-    this.onChange();
+    this.onChange('remove', [flower]);
   }
 
   #placement(f) {
-    return { x: f.nx * this.w, y: this.groundY(f.ny), s: this.scale };
+    const at = f.carry?.at;
+    if (at) return { x: at.x, y: at.y, s: this.flowerScale };
+    return { x: f.nx * this.w, y: this.groundY(f.ny), s: this.flowerScale };
+  }
+
+  // ---------- carried by someone else ----------
+
+  // Someone in another garden is carrying this flower: show it in their hand.
+  carry(f, nx, ny) {
+    if (f === this.dragging) return; // ours to carry here
+    f.carry ??= { at: null, vel: { x: 0, y: 0 } };
+    f.carry.to = { nx, ny };
+    f.carry.letGo = null;
+  }
+
+  // They let go (or left). It stays where they had it until the room says
+  // where it was put down, then settles there.
+  letGo(f) {
+    const c = f.carry;
+    if (!c || c.letGo) return;
+    c.letGo = { at: performance.now(), nx: f.nx, ny: f.ny };
+  }
+
+  #glide(f, dt, now) {
+    const c = f.carry;
+    let to = c.to;
+    let home = false;
+    if (c.letGo) {
+      const putDown = f.nx !== c.letGo.nx || f.ny !== c.letGo.ny;
+      if (putDown || now - c.letGo.at > DROP_WAIT_MS) {
+        to = { nx: f.nx, ny: f.ny };
+        home = true;
+      }
+    }
+    const tx = to.nx * this.w;
+    const ty = this.groundY(to.ny);
+    if (!c.at) c.at = { x: f.nx * this.w, y: this.groundY(f.ny) }; // it's lifted from where it stood
+    const [x, vx] = smoothDamp(c.at.x, tx, c.vel.x, CARRY_GLIDE_S, dt);
+    const [y, vy] = smoothDamp(c.at.y, ty, c.vel.y, CARRY_GLIDE_S, dt);
+    c.at = { x, y };
+    c.vel = { x: vx, y: vy };
+    if (home && Math.hypot(tx - x, ty - y) < 0.5 && Math.hypot(vx, vy) < 5) delete f.carry;
   }
 
   // Put the flower so that its grabbed point (gx, gy, in art px from its base)
   // sits under the pointer.
   #moveTo(f, px, py, gx, gy) {
-    const s = this.scale;
+    const s = this.flowerScale;
     const y = Math.min(this.h, Math.max(this.h * 0.06, py - gy * s));
     f.ny = this.nyFor(y);
     f.nx = Math.min(1, Math.max(0, (px - gx * s) / this.w));
@@ -145,7 +183,8 @@ export class Garden {
       const { x, y, s } = this.#placement(f);
       const lx = (px - x) / s + f.box.cx;
       const ly = (py - y) / s + f.box.bottom + f.lift;
-      if (lx < -4 || ly < -4 || lx > ART + 4 || ly > f.box.bottom + f.lift + 4) continue;
+      const m = 4 * DETAIL;
+      if (lx < -m || ly < -m || lx > ART + m || ly > f.box.bottom + f.lift + m) continue;
       if (f.hitTest(lx, ly)) return f;
     }
     return null;
@@ -224,7 +263,7 @@ export class Garden {
       this.dragging = null;
       c.classList.remove('dragging');
       this.#sort();
-      this.onChange();
+      this.onChange('move', [f]);
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
@@ -243,6 +282,9 @@ export class Garden {
   #frame(ms) {
     const t = ms / 1000;
     const now = Date.now();
+    const dt = Math.min(0.1, Math.max(0.001, (ms - (this.lastMs ?? ms)) / 1000 || 1 / 60));
+    this.lastMs = ms;
+    for (const f of this.flowers) if (f.carry) this.#glide(f, dt, ms);
     const ctx = this.ctx;
     const { w, h, dpr } = this;
 
@@ -251,7 +293,7 @@ export class Garden {
     if (dead.length) {
       this.flowers = this.flowers.filter((f) => !dead.includes(f));
       if (dead.includes(this.hovered)) this.hovered = null;
-      this.onChange();
+      this.onChange('gone', dead);
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -263,15 +305,17 @@ export class Garden {
     // the places at the back, far off behind the flowers
     for (const p of this.places) p.draw(ctx, t, this.active && (p === this.hotPlace || p.focused), this.still);
 
-    // the flower being dragged is drawn on top until it is set down
-    const order = this.dragging ? [...this.flowers.filter((f) => f !== this.dragging), this.dragging] : this.flowers;
+    // flowers in someone's hand, ours or another's, are drawn on top until set down
+    const held = (f) => f === this.dragging || !!f.carry;
+    const order = [...this.flowers.filter((f) => !held(f)), ...this.flowers.filter(held)];
+    if (this.dragging && !this.flowers.includes(this.dragging)) order.push(this.dragging);
     for (const f of order) {
       const { x, y, s } = this.#placement(f);
       const half = ART * s;
       if (x + half < 0 || x - half > w) continue;
       f.update(now);
 
-      const amp = (f === this.hovered || f === this.dragging ? 0.07 : 0.022);
+      const amp = (f === this.hovered || f === this.dragging || (f.carry && !f.carry.letGo) ? 0.07 : 0.022);
       const shear =
         Math.sin(t * 0.85 + f.phase) * amp + Math.sin(t * 1.9 + f.phase * 2) * amp * 0.25;
 
