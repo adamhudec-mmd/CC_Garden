@@ -203,6 +203,7 @@ export class LakeScene extends Scene {
     this.hover = false;
     this.#bind();
     this.boot();
+    this.#settle();
   }
 
   async loadPictures() {
@@ -234,9 +235,20 @@ export class LakeScene extends Scene {
     return settings.lakeShare ? this.camera : this.remote;
   }
 
-  #stopAll() {
-    this.camera.stop();
-    this.remote.stop();
+  // What should be running. Our own camera, if we're sharing it, runs as long
+  // as this page is open: wherever we are on the site, and in a tab at the
+  // back, so the others go on seeing it. Anyone else's is only watched while
+  // we're at the lake and looking.
+  #settle() {
+    const off = (src) => src.state !== 'off' && src.stop();
+    if (settings.lakeShare) {
+      off(this.remote);
+      this.camera.start();
+    } else {
+      off(this.camera);
+      if (this.#wanted) this.remote.start();
+      else off(this.remote);
+    }
   }
 
   #bind() {
@@ -251,28 +263,23 @@ export class LakeScene extends Scene {
     window.addEventListener('keydown', (e) => {
       if (this.isHere && e.key === 'Escape' && !e.target.closest?.('#dev')) this.onBack();
     });
-    // the camera's off while nobody's looking (another tab, a closed laptop)
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.#stopAll();
-      else if (this.#wanted) this.source.start();
-    });
-    // another camera picked in dev mode, or sharing ours switched on or off,
-    // while we're at the lake
+    // nobody's looking (another tab, a closed laptop): only a shared camera stays on
+    document.addEventListener('visibilitychange', () => this.#settle());
+    // sharing ours switched on or off, or another camera picked, in dev mode
     let was = [settings.lakeCamera, settings.lakeShare];
     onSettings(() => {
       const now = [settings.lakeCamera, settings.lakeShare];
       if (now[0] === was[0] && now[1] === was[1]) return;
+      if (now[0] !== was[0] && this.camera.state !== 'off') this.camera.stop();
       was = now;
-      if (this.camera.state === 'off' && this.remote.state === 'off') return;
-      this.#stopAll();
-      if (this.#wanted) this.source.start();
+      this.#settle();
     });
   }
 
   show(opts = {}) {
     this.focusOnArrival = !opts.instant;
     const shown = super.show(opts);
-    if (shown && !document.hidden) this.source.start();
+    if (shown) this.#settle();
     return shown;
   }
 
@@ -280,7 +287,7 @@ export class LakeScene extends Scene {
     this.ui.inert = !this.isHere;
     if (this.state === 'away') {
       this.hover = false;
-      this.#stopAll();
+      this.#settle();
     }
     // arriving by keyboard: start on the way back, the only thing to press
     if (this.isHere && this.focusOnArrival) {
