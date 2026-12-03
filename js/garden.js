@@ -63,7 +63,19 @@ export class Garden {
 
   setFlowers(list) {
     this.flowers = list;
+    if (!list.includes(this.hovered)) this.hovered = null;
     this.#sort();
+  }
+
+  has(flower) {
+    return this.flowers.includes(flower);
+  }
+
+  // Put a flower (back) into the ground where it stands.
+  add(flower) {
+    this.flowers.push(flower);
+    this.#sort();
+    this.onChange();
   }
 
   #sort() {
@@ -104,9 +116,7 @@ export class Garden {
 
   plant(pixels, colors) {
     const f = new Flower({ ...this.findSpot(), pixels, colors, tendedAt: Date.now() });
-    this.flowers.push(f);
-    this.#sort();
-    this.onChange();
+    this.add(f);
     return f;
   }
 

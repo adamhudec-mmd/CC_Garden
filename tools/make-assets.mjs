@@ -1,16 +1,20 @@
 // Sprays the tree and the garden's landmarks with the same brush people draw
 // flowers with (js/brush.js), and saves them as PNGs in img/:
 //
-//   tree.png         the big tree, its fruit and the branch the swing hangs from
-//   swing.png        the swing on its own, so it can sway
-//   note.png         the note left on the swing seat
-//   tree-small.png   the tree as it looks from the garden, far off, simplified
-//   swing-small.png  its little swing, on its own so it can swing
-//   gate-small.png   the gate as it looks from the garden
-//   sprout-small.png a little sprout that comes up in that gate's gap
-//   vine.png         the curly way back from the tree to the garden
+//   tree@2x.png         the big tree, its fruit and the branch the swing hangs from
+//   swing@2x.png        the swing on its own, so it can sway
+//   note@2x.png         the note left on the swing seat
+//   tree-small@2x.png   the tree as it looks from the garden, far off, simplified
+//   swing-small@2x.png  its little swing, on its own so it can swing
+//   gate-small@2x.png   the gate as it looks from the garden
+//   sprout-small@2x.png a little sprout that comes up in that gate's gap
+//   vine@2x.png         the curly way back from the tree to the garden
 //
-// and the whole tree in one picture in _assets/tree.png.
+// and the whole tree in one picture in _assets/tree.png. It also sprays the
+// pictures that were sprayed by hand over again, finer (see regrain below):
+//
+//   gate@2x.png, fence@2x.png, arrow@2x.png   the way in (from _assets/gate.png,
+//                                             _assets/fence.png, _assets/arrow.png)
 //
 //   node tools/make-assets.mjs        same pictures every time
 //   node tools/make-assets.mjs 12     different fruit (and every wobble)
@@ -25,12 +29,20 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sprayLine, sprayStamp } from '../js/brush.js';
+import * as brush from '../js/brush.js';
 import { mulberry32 } from '../js/noise.js';
+import { DEFAULTS } from '../js/settings.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SEED = Number(process.argv[2] ?? 2026) >>> 0;
 const TAU = Math.PI * 2;
+
+// The flowers' brush lets each stroke say how its specks land (FRINGE in
+// js/brush.js). An older one sprays every stroke the same, coarser way.
+if (!brush.FRINGE) {
+  console.error("js/brush.js can't be told how to spray yet: update the garden first, so the pictures come out like the flowers.");
+  process.exit(1);
+}
 
 const GREEN = '#16e600'; // the fence
 const BLUE = '#0072e6'; // the arrow
@@ -168,27 +180,80 @@ function handCloud(cx, cy, rx, ry, rand, { depth = 0.13, widths = [0.42, 0.82], 
 
 // Every picture gets this much empty paper all round, so a hand that runs on
 // past where it meant to, or spray that drifts out, isn't cut off at the edge.
-// Shapes are drawn in w × h, the PNG is PAD bigger on every side: a point
-// (x, y) in the drawing is at (x + PAD, y + PAD) in the PNG. Pictures that are
-// laid on each other have the same margin, so their offsets don't change.
+// Shapes are drawn in w × h, the picture is PAD bigger on every side: a point
+// (x, y) in the drawing is at (x + PAD, y + PAD) in the picture. Pictures that
+// are laid on each other have the same margin, so their offsets don't change.
 const PAD = 8;
+
+// The pictures are sprayed FINE times finer than they're drawn, as the flowers
+// are at the garden's usual fineness (DETAIL in js/config.js): every px of the
+// picture is FINE × FINE pixels of its PNG, and every grain one of them. All
+// the sizes and spots here and in js/tree.js, js/places.js and js/intro.js are
+// in the picture's px; each PNG is saved as name@FINEx.png, and js/picture.js
+// reads the fineness from that name.
+const FINE = 2;
+const fine = (name) => `img/${name}@${FINE}x.png`;
+
+// How the specks land: as from the flower brush (js/settings.js) nearest the
+// stroke's size, so the pictures are sprayed the way the flowers are.
+function fringe(r) {
+  const { brushes, sprayRanges } = DEFAULTS;
+  const i = brushes.reduce((best, b, j) => (Math.abs(b - r) < Math.abs(brushes[best] - r) ? j : best), 0);
+  return {
+    amount: DEFAULTS.sprayAmount,
+    range: sprayRanges[i] ?? 0.5,
+    spread: DEFAULTS.brushSpread,
+    density: DEFAULTS.brushDensity,
+    speck: 1,
+  };
+}
+
+// The hand and the spray used to share one set of dice, and every speck the
+// spray put down took five throws (one to see if it strays, two each for x and
+// y). The finer spray throws dice of its own, but the hand still skips the
+// throws the old spray took: that way every wobble, bump and fruit comes out
+// as it always has, only the grain is new.
+function gauss(rand) {
+  let u = 0;
+  let v = 0;
+  while (u === 0) u = rand();
+  while (v === 0) v = rand();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function skipStamp(rand, r) {
+  for (let i = Math.ceil(r * r * 1.7 + 2); i > 0; i--) {
+    rand();
+    gauss(rand);
+    gauss(rand);
+  }
+}
+function skipLine(rand, x0, y0, x1, y1, r) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(0.6, r * 0.3)));
+  for (let i = 0; i < steps; i++) skipStamp(rand, r);
+}
+
+// Where a point of the picture lands among its PNG's pixels: in the middle of
+// the FINE × FINE that make up its px, where the old spray put it.
+const px = (c) => c * FINE + (FINE - 1) / 2;
 
 // A drawing can also be made bigger or smaller (k) without its grain changing:
 // the shapes are drawn k times the size, with the same spray, the brush only
 // a little heavier or lighter (brush). Then (x, y) in the drawing is at
-// (x·k + PAD, y·k + PAD) in the PNG.
+// (x·k + PAD, y·k + PAD) in the picture.
 //
 // brush.js works on square buffers, so each sheet is a square cropped on export.
+let sheets = 0; // so each sheet's spray has dice of its own
 class Sheet {
-  constructor(w, h, { k = 1, brush = 1 } = {}) {
-    this.pad = PAD;
+  constructor(w, h, { k = 1, brush = 1, pad = PAD } = {}) {
+    this.pad = pad;
     this.k = k;
     this.brush = brush;
-    this.w = Math.ceil(w * k) + 2 * PAD;
-    this.h = Math.ceil(h * k) + 2 * PAD;
-    this.size = Math.max(this.w, this.h);
+    this.w = Math.ceil(w * k) + 2 * pad;
+    this.h = Math.ceil(h * k) + 2 * pad;
+    this.size = Math.max(this.w, this.h) * FINE;
     this.buf = new Uint8Array(this.size * this.size);
     this.colors = [];
+    this.spray = mulberry32((SEED * 31 + ++sheets) >>> 0);
   }
 
   #in(pts) {
@@ -199,6 +264,12 @@ class Sheet {
     let i = this.colors.indexOf(hex);
     if (i < 0) i = this.colors.push(hex) - 1;
     return i + 1;
+  }
+
+  // One dab of spray at (x, y), radius r, in the picture's px.
+  #stamp(x, y, r, v, rand) {
+    skipStamp(rand, r);
+    brush.sprayStamp(this.buf, this.size, px(x), px(y), r * FINE, v, this.spray, fringe(r));
   }
 
   // Spray along a line. The hand presses harder and lighter as it goes and
@@ -213,13 +284,15 @@ class Sheet {
     for (let i = 1; i <= n; i++) {
       const t = i / n;
       const ends = 0.82 + 0.18 * Math.min(1, t * 8, (1 - t) * 8);
-      const rr = (r + (to - r) * t) * (1 + press * p(t)) * ends;
-      sprayLine(this.buf, this.size, ...pts[i - 1], ...pts[i], Math.max(0.9, rr), v, rand);
+      const rr = Math.max(0.9, (r + (to - r) * t) * (1 + press * p(t)) * ends);
+      const [[x0, y0], [x1, y1]] = [pts[i - 1], pts[i]];
+      skipLine(rand, x0, y0, x1, y1, rr);
+      brush.sprayLine(this.buf, this.size, px(x0), px(y0), px(x1), px(y1), rr * FINE, v, this.spray, fringe(rr));
     }
   }
 
   stamp(x, y, r, hex, rand) {
-    sprayStamp(this.buf, this.size, x * this.k + this.pad, y * this.k + this.pad, r * this.brush, this.v(hex), rand);
+    this.#stamp(x * this.k + this.pad, y * this.k + this.pad, r * this.brush, this.v(hex), rand);
   }
 
   // Spray the inside of an outline solid (the outline closes itself).
@@ -232,26 +305,26 @@ class Sheet {
     const step = r * 0.6;
     for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
       for (let x = Math.min(...xs); x <= Math.max(...xs); x += step) {
-        if (inside(poly, x, y)) sprayStamp(this.buf, this.size, x, y, r * 0.75, v, rand);
+        if (inside(poly, x, y)) this.#stamp(x, y, r * 0.75, v, rand);
       }
     }
   }
 
-  // Lay another sheet over this one, its top left at (ox, oy) in PNG pixels.
+  // Lay another sheet over this one, its top left at (ox, oy) in the picture's px.
   put(other, ox, oy) {
-    for (let y = 0; y < other.h; y++) {
-      for (let x = 0; x < other.w; x++) {
+    for (let y = 0; y < other.h * FINE; y++) {
+      for (let x = 0; x < other.w * FINE; x++) {
         const v = other.buf[y * other.size + x];
-        const X = x + ox;
-        const Y = y + oy;
-        if (!v || X < 0 || Y < 0 || X >= this.w || Y >= this.h) continue;
+        const X = x + ox * FINE;
+        const Y = y + oy * FINE;
+        if (!v || X < 0 || Y < 0 || X >= this.w * FINE || Y >= this.h * FINE) continue;
         this.buf[Y * this.size + X] = this.v(other.colors[v - 1]);
       }
     }
   }
 
   save(file) {
-    const { w, h } = this;
+    const [w, h] = [this.w * FINE, this.h * FINE];
     const raw = Buffer.alloc((w * 4 + 1) * h);
     const rgb = this.colors.map((c) => [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)));
     for (let y = 0; y < h; y++) {
@@ -710,6 +783,118 @@ function vine(rand) {
   return s;
 }
 
+// ---------- the pictures sprayed by hand ----------
+
+// The gate and the fence on the way in, and the arrow in their gap, were
+// sprayed by hand, one grain per px (cut from the original export, kept in
+// _assets). Each is sprayed over again FINE times finer, the way the flowers'
+// brush sprays: each grain of the old one is spread out over about SOFT of its
+// px (so the new grains don't fall back into the old ones' squares), then where
+// there was a lot of paint (DENSE of the spot or more) the new spray is solid,
+// where there was little (SPARSE or less) it leaves the paper bare, and in
+// between it thins out, so the edges are fine dust round a solid core.
+const SOFT = 1;
+const SPARSE = 0.1;
+const DENSE = 0.7;
+
+function regrain(file, rand) {
+  const { w, h, rgba } = readPng(file);
+  const s = new Sheet(w, h, { pad: 0 });
+  const W = w * FINE;
+  const H = h * FINE;
+  // the most used colour first, so a little of another stays on top of it
+  const hexAt = (i) => (rgba[i * 4 + 3] < 128 ? null : '#' + [0, 1, 2].map((k) => rgba[i * 4 + k].toString(16).padStart(2, '0')).join(''));
+  const used = new Map();
+  for (let i = 0; i < w * h; i++) {
+    const hex = hexAt(i);
+    if (hex) used.set(hex, (used.get(hex) || 0) + 1);
+  }
+  for (const hex of [...used.keys()].sort((a, b) => used.get(b) - used.get(a))) {
+    const v = s.v(hex);
+    const paint = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) if (hexAt(((y / FINE) | 0) * w + ((x / FINE) | 0)) === hex) paint[y * W + x] = 1;
+    }
+    const share = blur(paint, W, H, SOFT * FINE);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const t = Math.min(1, Math.max(0, (share[y * W + x] - SPARSE) / (DENSE - SPARSE)));
+        if (t > 0 && rand() < t * t * (3 - 2 * t)) s.buf[y * s.size + x] = v;
+      }
+    }
+  }
+  return s;
+}
+
+// A gaussian blur, `sigma` px wide, across and then down.
+function blur(src, w, h, sigma) {
+  const r = Math.ceil(sigma * 3);
+  const k = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
+  const sum = k.reduce((a, b) => a + b, 0);
+  const pass = (from, step, n, lines, stride) => {
+    const to = new Float32Array(from.length);
+    for (let l = 0; l < lines; l++) {
+      for (let i = 0; i < n; i++) {
+        let acc = 0;
+        for (let j = -r; j <= r; j++) {
+          const at = i + j;
+          if (at >= 0 && at < n) acc += from[l * stride + at * step] * k[j + r];
+        }
+        to[l * stride + i * step] = acc / sum;
+      }
+    }
+    return to;
+  };
+  return pass(pass(src, 1, w, h, w), w, h, w, 1);
+}
+
+// Just enough of a PNG reader for the pictures kept in _assets: 8 bits a
+// channel, not interlaced, in RGB, RGBA or a palette.
+function readPng(file) {
+  const png = fs.readFileSync(path.resolve(ROOT, file));
+  let w, h, type, palette, alpha;
+  const data = [];
+  for (let at = 8; at < png.length; ) {
+    const len = png.readUInt32BE(at);
+    const kind = png.toString('ascii', at + 4, at + 8);
+    const body = png.subarray(at + 8, at + 8 + len);
+    if (kind === 'IHDR') {
+      [w, h, type] = [body.readUInt32BE(0), body.readUInt32BE(4), body[9]];
+      if (body[8] !== 8 || body[12] !== 0 || ![2, 3, 6].includes(type)) {
+        throw new Error(`${file}: save it as an 8-bit RGB, RGBA or palette PNG, not interlaced`);
+      }
+    } else if (kind === 'PLTE') palette = body;
+    else if (kind === 'tRNS') alpha = body;
+    else if (kind === 'IDAT') data.push(body);
+    at += len + 12;
+  }
+  const bpp = { 2: 3, 3: 1, 6: 4 }[type];
+  const line = w * bpp;
+  const raw = zlib.inflateSync(Buffer.concat(data));
+  const out = Buffer.alloc(line * h);
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (line + 1)];
+    for (let i = 0; i < line; i++) {
+      const a = i >= bpp ? out[y * line + i - bpp] : 0;
+      const b = y ? out[(y - 1) * line + i] : 0;
+      const c = i >= bpp && y ? out[(y - 1) * line + i - bpp] : 0;
+      const pa = Math.abs(b - c);
+      const pb = Math.abs(a - c);
+      const pc = Math.abs(a + b - 2 * c);
+      const paeth = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      out[y * line + i] = (raw[y * (line + 1) + 1 + i] + [0, a, b, (a + b) >> 1, paeth][filter]) & 255;
+    }
+  }
+  const rgba = Buffer.alloc(w * h * 4, 255);
+  for (let i = 0; i < w * h; i++) {
+    if (type === 3) {
+      palette.copy(rgba, i * 4, out[i] * 3, out[i] * 3 + 3);
+      if (alpha && out[i] < alpha.length) rgba[i * 4 + 3] = alpha[out[i]];
+    } else out.copy(rgba, i * 4, i * bpp, i * bpp + bpp);
+  }
+  return { w, h, rgba };
+}
+
 // ---------- go ----------
 
 // (the pieces are exported too, for trying out new fruit)
@@ -720,15 +905,19 @@ if (import.meta.main) {
   const t = tree(rand);
   const sw = swing(rand);
   const nt = note(rand);
-  t.save('img/tree.png');
-  sw.save('img/swing.png');
-  nt.save('img/note.png');
+  t.save(fine('tree'));
+  sw.save(fine('swing'));
+  nt.save(fine('note'));
   // the landmarks each with their own dice, so changing one leaves the rest
-  treeSmall(mulberry32(SEED + 11)).save('img/tree-small.png');
-  swingSmall(mulberry32(SEED + 12)).save('img/swing-small.png');
-  gateSmall(mulberry32(SEED + 13)).save('img/gate-small.png');
-  arrowSmall(mulberry32(SEED + 15), GATE_SMALL.k).save('img/sprout-small.png');
-  vine(mulberry32(SEED + 16)).save('img/vine.png');
+  treeSmall(mulberry32(SEED + 11)).save(fine('tree-small'));
+  swingSmall(mulberry32(SEED + 12)).save(fine('swing-small'));
+  gateSmall(mulberry32(SEED + 13)).save(fine('gate-small'));
+  arrowSmall(mulberry32(SEED + 15), GATE_SMALL.k).save(fine('sprout-small'));
+  vine(mulberry32(SEED + 16)).save(fine('vine'));
+  // the way in, sprayed by hand
+  regrain('_assets/gate.png', mulberry32(SEED + 21)).save(fine('gate'));
+  regrain('_assets/fence.png', mulberry32(SEED + 22)).save(fine('fence'));
+  regrain('_assets/arrow.png', mulberry32(SEED + 23)).save(fine('arrow'));
 
   // the whole thing in one picture
   const all = new Sheet(TREE.w, TREE.h);

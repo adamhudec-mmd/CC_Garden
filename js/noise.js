@@ -112,12 +112,12 @@ export function makeWitherField(size, seed) {
 
 // The same kind of field for a picture of any size (w×h) in art px, like the
 // gate on the way in. Ranked through a fine histogram instead of a full sort,
-// which keeps big pictures quick.
-export function makeDissolveField(w, h, seed) {
+// which keeps big pictures quick. `blob` scales the blobs, as `k` above.
+export function makeDissolveField(w, h, seed, blob = 1) {
   const rand = mulberry32(seed);
-  const n1 = valueNoise(w, h, 19, rand);
-  const n2 = valueNoise(w, h, 9, rand);
-  const n3 = valueNoise(w, h, 4, rand);
+  const n1 = valueNoise(w, h, 19 * blob, rand);
+  const n2 = valueNoise(w, h, 9 * blob, rand);
+  const n3 = valueNoise(w, h, 4 * blob, rand);
   const n = w * h;
   const raw = new Float32Array(n);
   let lo = Infinity;

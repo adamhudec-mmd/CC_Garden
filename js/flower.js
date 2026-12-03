@@ -42,12 +42,16 @@ export function paintWithered(d, pixels, rgb, { field, grainA, grainB }, w, stem
 }
 
 export class Flower {
-  constructor({ id, nx, ny, seed, tendedAt, pixels, colors }) {
+  constructor({ id, nx, ny, seed, tendedAt, bornAt, pixels, colors }) {
     this.id = id || Math.random().toString(36).slice(2, 10);
     this.nx = nx;
     this.ny = ny;
     this.seed = seed ?? randomSeed();
     this.tendedAt = tendedAt ?? Date.now();
+    // when it was planted: tending it starts its withering over, but it's
+    // still the same flower, kept alive since then. Flowers from before this
+    // was kept count from when they were last tended.
+    this.bornAt = bornAt ?? this.tendedAt;
     // pixel value v is drawn in colors[v - 1]; each flower keeps its own
     this.colors = toNeon(colors && colors.length ? colors : LEGACY_PALETTE);
     this.pixels = pixels;
@@ -236,6 +240,14 @@ export class Flower {
     this.tendedAt = now;
     this.pausedAt = null;
     this.seed = randomSeed();
+    this.#rebuild();
+  }
+
+  // Someone else redrew it, somewhere else: take their drawing as it is.
+  setDrawing(pixels, colors, seed) {
+    this.pixels = pixels;
+    this.colors = toNeon(colors);
+    this.seed = seed;
     this.#rebuild();
   }
 

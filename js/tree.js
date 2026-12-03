@@ -1,5 +1,5 @@
 // The tree: a place of its own, off in the top right corner of the garden.
-// A big sprayed tree full of funny fruit (img/tree.png, sprayed by
+// A big sprayed tree full of funny fruit (img/tree@2x.png, sprayed by
 // tools/make-assets.mjs), with a swing hanging off its lowest branch and a note
 // left on the seat. Pressing the note takes it off the swing and opens it: it
 // says what this garden is. The curly vine coming up out of the bottom edge
@@ -10,13 +10,14 @@ import { artScale } from './config.js';
 import { loadPicture } from './picture.js';
 import { Scene } from './scene.js';
 
-// Where things are, in art px of the PNGs (each has 8 px of empty paper all
-// round). tools/make-assets.mjs draws them to match.
-const TREE = [376, 400]; // img/tree.png
-const SWING_AT = [48, 228]; // top left of img/swing.png on the tree
-const KNOT = 11; // how far down swing.png the ropes are tied to the branch: it swings from there
-const NOTE_AT = [30, 58]; // top left of img/note.png on the swing
-// img/vine.png: where it comes out of the ground (the screen's bottom edge),
+// Where things are, in px of the pictures (each has 8 px of empty paper all
+// round; their PNGs have 2 × 2 finer pixels to each px, js/picture.js).
+// tools/make-assets.mjs draws them to match.
+const TREE = [376, 400]; // the tree
+const SWING_AT = [48, 228]; // top left of the swing on the tree
+const KNOT = 11; // how far down the swing the ropes are tied to the branch: it swings from there
+const NOTE_AT = [30, 58]; // top left of the note on the swing
+// the vine: where it comes out of the ground (the screen's bottom edge),
 // its stem's foot there, and the tip of its arrowhead
 const VINE_GROUND = 86;
 const VINE_FOOT = 132;
@@ -40,10 +41,10 @@ export class TreeScene extends Scene {
 
   async loadPictures() {
     [this.tree, this.swing, this.note, this.vine] = await Promise.all([
-      loadPicture('img/tree.png'),
-      loadPicture('img/swing.png'),
-      loadPicture('img/note.png'),
-      loadPicture('img/vine.png'),
+      loadPicture('img/tree@2x.png'),
+      loadPicture('img/swing@2x.png'),
+      loadPicture('img/note@2x.png'),
+      loadPicture('img/vine@2x.png'),
     ]);
   }
 

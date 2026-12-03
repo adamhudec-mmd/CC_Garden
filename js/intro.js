@@ -1,7 +1,8 @@
-// The way in. The sprayed fence with its gate swung open (img/gate.png and
-// img/fence.png, cut from the original export in _assets), running on past
-// both edges of the screen. Hovering the gap between gate and fence brings up
-// the leafy arrow from the "enter the garden" drawing (img/arrow.png),
+// The way in. The sprayed fence with its gate swung open (img/gate@2x.png and
+// img/fence@2x.png, cut from the original export in _assets and sprayed finer
+// by tools/make-assets.mjs), running on past both edges of the screen.
+// Hovering the gap between gate and fence brings up the leafy arrow from the
+// "enter the garden" drawing (img/arrow@2x.png),
 // pointing in; pressing it makes the whole picture wither away the way a
 // flower does, and the garden shows through underneath. Going back out
 // through the little gate in the garden grows it all back again.
@@ -10,7 +11,8 @@ import { artScale } from './config.js';
 import { loadPicture, runLeft, runRight } from './picture.js';
 import { Scene } from './scene.js';
 
-// Where things sit, in art px (one pixel of the original gate export).
+// Where things sit, in px of the pictures (one pixel of the original gate
+// export; the PNGs have 2 × 2 finer pixels to each).
 const GAP = 138; // open space between the gate and the fence
 const GATE_LEAF = 120; // how much of the open gate must be on screen, left of the gap
 const FENCE_SHOWN = 90; // ...and how much fence right of it
@@ -21,8 +23,8 @@ const DOOR = [40, GROUND + 18]; // top and bottom of the pressable gap
 // posts to halfway between two others, is repeated out past the screen's
 // edge (see runLeft in picture.js). Each is [where the drawing is cut, where
 // the copies turn back], in columns.
-const GATE_RUN = [72, 184]; // img/gate.png, running off to the left
-const FENCE_RUN = [201, 71]; // img/fence.png, running off to the right
+const GATE_RUN = [72, 184]; // the gate, running off to the left
+const FENCE_RUN = [201, 71]; // the fence, running off to the right
 
 const HOLD = 260; // after a tap, how long the arrow shows before it all goes
 
@@ -39,9 +41,9 @@ export class Intro extends Scene {
 
   async loadPictures() {
     [this.gateDrawing, this.fenceDrawing, this.arrow] = await Promise.all([
-      loadPicture('img/gate.png'),
-      loadPicture('img/fence.png'),
-      loadPicture('img/arrow.png'),
+      loadPicture('img/gate@2x.png'),
+      loadPicture('img/fence@2x.png'),
+      loadPicture('img/arrow@2x.png'),
     ]);
   }
 

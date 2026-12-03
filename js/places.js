@@ -1,10 +1,10 @@
-// The places you can go from the garden, drawn far off at the back of it,
-// behind the flowers: the gate you came in by, its fence running off the left
-// edge, and the tree in the top right corner, running off the right edge,
-// simpler from here (the close-up is js/tree.js). The garden draws them and takes the pointer for
-// them, like it does for flowers: hovering one shows it can be pressed,
-// pressing it goes there. Each also has an invisible button over it, so a
-// keyboard can get there too.
+// The places you can go from the garden, drawn behind the flowers: the gate
+// you came in by, far off at the back with its fence running off the left
+// edge; and the tree in the top right corner, running off the right edge,
+// simpler from here (the close-up is js/tree.js). The garden draws them and
+// takes the pointer for them, like it does for flowers: hovering one shows it
+// can be pressed, pressing it goes there. Each also has an invisible button
+// over it, so a keyboard can get there too.
 
 import { loadPicture, runLeft } from './picture.js';
 
@@ -44,9 +44,10 @@ class Place {
 // ---------- the tree, far off ----------
 
 // The pictures are drawn K times their drawings' size, with 8 px of empty
-// paper all round (tools/make-assets.mjs). In img/tree-small.png: where the
-// tree stands, where its little swing hangs (the top left of
-// img/swing-small.png) and how far down that the ropes are tied on.
+// paper all round (tools/make-assets.mjs), all in px of the pictures (their
+// PNGs have 2 × 2 finer pixels to each, js/picture.js). On the tree: where it
+// stands, where its little swing hangs (the top left of the swing) and how
+// far down that the ropes are tied on.
 const K = 1.3;
 const FOOT = 150 * K + 8;
 const SWING_AT = [23 * K, 104 * K];
@@ -55,7 +56,7 @@ const SHOWN = 0.64; // how much of the picture is on screen; the rest runs off t
 
 export class TreePlace extends Place {
   async load() {
-    [this.pic, this.swing] = await Promise.all([loadPicture('img/tree-small.png'), loadPicture('img/swing-small.png')]);
+    [this.pic, this.swing] = await Promise.all([loadPicture('img/tree-small@2x.png'), loadPicture('img/swing-small@2x.png')]);
     this.push = 0; // how hard the swing is going
     this.phase = 0;
     this.last = null;
@@ -96,18 +97,19 @@ export class TreePlace extends Place {
 
 // ---------- the gate, from the inside ----------
 
-// In img/gate-small.png's columns and rows: drawn at G times its drawing's
-// size, with the same 8 px of paper (tools/make-assets.mjs draws it so).
+// In the small gate's columns and rows (px of the picture, as above): drawn at
+// G times its drawing's size, with the same 8 px of paper (tools/make-assets.mjs
+// draws it so).
 const G = 0.75;
 const HINGE = 104 * G + 8; // the last fence post, where the gate is hung
 const GAP = [150 * G + 8, 182 * G + 8]; // the open way out, between the gate and the far post
 const GROUND = 96 * G + 8; // where the posts stand
 const RUN = [20 * G + 8, 92 * G + 8]; // the fence is repeated from here to here, off to the left
-const SPROUT_FOOT = 60 * G + 8; // the bottom of the stem in img/sprout-small.png
+const SPROUT_FOOT = 60 * G + 8; // the bottom of the sprout's stem
 
 export class GatePlace extends Place {
   async load() {
-    [this.drawing, this.arrow] = await Promise.all([loadPicture('img/gate-small.png'), loadPicture('img/sprout-small.png')]);
+    [this.drawing, this.arrow] = await Promise.all([loadPicture('img/gate-small@2x.png'), loadPicture('img/sprout-small@2x.png')]);
   }
 
   layout(w, h, s) {

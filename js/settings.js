@@ -29,6 +29,9 @@ export const DEFAULTS = {
   beeFollow: true, // the bee flies along the pointer's trail instead of being the pointer
   beeOffset: 70, // how far behind the pointer, along its trail, the following bee flies (px)
   beeSmooth: 0.18, // how long the following bee takes to catch up (s); 0 is no smoothing
+  // print every new flower on the label printer (js/printer.js); only switch
+  // it on in the browser of the computer the printer is connected to
+  print: false,
 };
 
 const BLACK = '#161418';

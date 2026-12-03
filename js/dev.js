@@ -3,6 +3,7 @@
 import { settings, update, reset } from './settings.js';
 import { sprayStamp, bufferToImage } from './brush.js';
 import { toRgbTable } from './config.js';
+import { BRIDGE, bridgeReady } from './printer.js';
 
 // Lifespan slider is logarithmic: 15 seconds … 7 days.
 const MIN_MIN = 0.25;
@@ -41,6 +42,20 @@ function brushPreview(r) {
   bufferToImage(buf, img, toRgbTable(['#2a2530']));
   ctx.putImageData(img, 0, 0);
   return c;
+}
+
+// Whether the print bridge can be reached, once printing is on. (Not before:
+// asking means reaching into this computer, which browsers may ask about.)
+function printerStatus(on) {
+  const out = el('p', { class: 'dev-note' }, on ? 'looking for the print bridge…' : 'off');
+  if (on) {
+    bridgeReady().then((ready) => {
+      out.textContent = ready
+        ? `print bridge running at ${BRIDGE}`
+        : 'print bridge not running: start it with  py tools/print-bridge.py';
+    });
+  }
+  return out;
 }
 
 export class DevPanel {
@@ -395,6 +410,26 @@ export class DevPanel {
           },
           '+ brush',
         ),
+      ),
+
+      el(
+        'section',
+        {},
+        el('h3', {}, 'label printer'),
+        el(
+          'label',
+          { class: 'dev-check' },
+          el('input', {
+            type: 'checkbox',
+            checked: s.print,
+            onchange: (e) => {
+              update({ print: e.target.checked });
+              rerender();
+            },
+          }),
+          'print every new flower (this browser only)',
+        ),
+        printerStatus(s.print),
       ),
 
       el(

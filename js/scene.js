@@ -6,7 +6,7 @@
 //
 // A scene says what it is made of by filling in:
 //   loadPictures()   load its pictures (async)
-//   layout(w, h)     place everything for this screen; sets this.s (screen px per art px)
+//   layout(w, h)     place everything for this screen; sets this.s (screen px per px of its pictures)
 //   pieces           the pictures that wither and grow
 //   draw(ctx, t)     draw them
 //   changed()        optional: the state just changed (this.state)
@@ -152,11 +152,18 @@ export class Scene {
     this.layout(w, h);
   }
 
-  // The plain paper behind it all, at art resolution so it can lift off in
-  // the same grains and uncover the garden. Kept until the screen changes size.
+  // How many pixels the pictures have to each of their px (js/picture.js).
+  get fine() {
+    return Math.max(1, ...this.pieces.map((pic) => pic.fine));
+  }
+
+  // The plain paper behind it all, in grains as fine as the pictures' so it
+  // can lift off in the same grains and uncover the garden. Kept until the
+  // screen changes size.
   #paper() {
-    const w = Math.ceil(this.w / this.s);
-    const h = Math.ceil(this.h / this.s);
+    const f = this.fine;
+    const w = Math.ceil((this.w / this.s) * f);
+    const h = Math.ceil((this.h / this.s) * f);
     const kept = this.paperKept;
     if (kept && kept.w === w && kept.h === h && kept.color === settings.background) return kept;
     const canvas = document.createElement('canvas');
@@ -171,8 +178,8 @@ export class Scene {
       img.data[j + 2] = b;
       img.data[j + 3] = 255;
     }
-    const { field } = makeDissolveField(w, h, randomSeed());
-    this.paperKept = { canvas, ctx, img, field, w, h, color: settings.background, level: -1 };
+    const { field } = makeDissolveField(w, h, randomSeed(), f);
+    this.paperKept = { canvas, ctx, img, field, w, h, f, color: settings.background, level: -1 };
     return this.paperKept;
   }
 
@@ -235,7 +242,7 @@ export class Scene {
     if (this.gone > 0) {
       const p = this.#paper();
       this.#liftPaper(p, clamp((this.gone - LIFT_FROM) / (1 - LIFT_FROM)));
-      ctx.drawImage(p.canvas, 0, 0, Math.max(this.w, p.w * s), Math.max(this.h, p.h * s));
+      ctx.drawImage(p.canvas, 0, 0, Math.max(this.w, (p.w * s) / p.f), Math.max(this.h, (p.h * s) / p.f));
     }
     this.draw(ctx, t);
   }
