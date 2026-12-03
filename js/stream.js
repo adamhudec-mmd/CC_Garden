@@ -231,13 +231,28 @@ export class LakeStream {
         if (!best) {
           whose = null;
           images.length = shown.length = 0;
+          shown.whole = '';
           return state('resting');
         }
         if (best.p.pid !== whose) {
           whose = best.p.pid;
           images.length = shown.length = 0;
+          shown.whole = '';
           for (let i = 0; i < STRIPS; i++) images[i] = null;
           state('waiting');
+        }
+        // a sharer on an older copy of the site sends the whole picture in one
+        const whole = best.v.f;
+        if (typeof whole === 'string' && whole.startsWith('data:image/') && !best.p.presence?.[STRIP_KEYS[0]]) {
+          if (whole === shown.whole) return;
+          shown.whole = whole;
+          const img = new Image();
+          img.src = whole;
+          img.decode().then(
+            () => turn === this.watchTurn && shown.whole === whole && state('on', img),
+            () => {},
+          );
+          return;
         }
         STRIP_KEYS.forEach((k, i) => {
           const f = best.p.presence?.[k];
