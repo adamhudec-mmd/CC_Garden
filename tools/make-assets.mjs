@@ -897,8 +897,9 @@ function readPng(file) {
 
 // ---------- go ----------
 
-// (the pieces are exported too, for trying out new fruit)
-export { Sheet, FRUITS, fruit };
+// (the pieces are exported too, for trying out new fruit, and for
+// tools/make-lake.mjs and tools/make-hub.mjs, which draw with the same hand)
+export { Sheet, FRUITS, fruit, hand, handLoop, handShape, handCloud, grass, fine };
 
 if (import.meta.main) {
   const rand = mulberry32(SEED);

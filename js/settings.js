@@ -52,6 +52,15 @@ export const DEFAULTS = {
   // print every new flower on the label printer (js/printer.js); only switch
   // it on in the browser of the computer the printer is connected to
   print: false,
+  // and print the flowers other people plant in the shared garden too, from
+  // their own computers (so the printer can stand somewhere nobody draws)
+  printEveryone: false,
+  // the lake's water shows a camera (js/lake.js): which one, by the browser's
+  // id for it ('' lets the browser pick, which is usually the laptop's own),
+  // and whether it's shown mirrored, as a camera facing you would be (one
+  // looking at something else, like the printer, isn't)
+  lakeCamera: '',
+  lakeMirror: false,
 };
 
 const BLACK = '#161418';

@@ -9,6 +9,13 @@ Run it on the computer the printer is connected to, and leave it running:
 Then, in that computer's browser, open the garden's dev panel (Shift+D) and tick
 "print every new flower". Each flower drawn there for the first time is sent here,
 and printed by brother-printer/label.py, one at a time, in the order they were planted.
+Tick "and the ones other people plant" as well to print the flowers drawn on other
+computers in the shared garden too (that browser has to stay open, at any place).
+
+For the garden online, say where it's published, and allow that page to reach this
+computer when the browser asks:
+
+    py tools/print-bridge.py --origin https://adamhudec-mmd.github.io
 
 Options:
     --port 8010          where to listen (js/printer.js expects 8010)
@@ -162,8 +169,14 @@ def main():
         finally:
             os.unlink(path)
 
+    class Server(ThreadingHTTPServer):
+        # Asked to reuse its address, Windows lets a second bridge start on a port that one
+        # is already listening on, and the flowers go on to the first: don't ask there, so a
+        # bridge that's already running is noticed
+        allow_reuse_address = os.name != "nt"
+
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server = Server(("127.0.0.1", args.port), Handler)
     except OSError as e:
         sys.exit(f"Can't use port {args.port} ({e}). Is the bridge already running?")
     threading.Thread(target=server.serve_forever, daemon=True).start()

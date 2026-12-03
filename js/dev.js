@@ -101,16 +101,45 @@ function brushPreview(r, range) {
 
 // Whether the print bridge can be reached, once printing is on. (Not before:
 // asking means reaching into this computer, which browsers may ask about.)
+// Served from anywhere but this computer (the site online), the bridge only
+// takes flowers from there if it's told that address when it starts.
 function printerStatus(on) {
   const out = el('p', { class: 'dev-note' }, on ? 'looking for the print bridge…' : 'off');
   if (on) {
+    const local = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(location.origin);
+    const start = `py tools/print-bridge.py${local ? '' : ` --origin ${location.origin}`}`;
     bridgeReady().then((ready) => {
       out.textContent = ready
         ? `print bridge running at ${BRIDGE}`
-        : 'print bridge not running: start it with  py tools/print-bridge.py';
+        : `print bridge not answering: start it with  ${start}` +
+          (local ? '' : '  (and let this site reach this computer if the browser asks)');
     });
   }
   return out;
+}
+
+// The cameras this browser can show, to pick the lake's from (js/lake.js).
+// Browsers only list them once a camera's been allowed, by going to the lake;
+// before that there's only the browser's own pick.
+function cameraPicker() {
+  const pick = el(
+    'select',
+    { class: 'dev-select', 'aria-label': "the lake's camera", onchange: (e) => update({ lakeCamera: e.target.value }) },
+    el('option', { value: '' }, 'whichever the browser picks'),
+  );
+  navigator.mediaDevices
+    ?.enumerateDevices?.()
+    .then((devices) => {
+      const cams = devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
+      cams.forEach((d, i) => pick.append(el('option', { value: d.deviceId }, d.label || `camera ${i + 1}`)));
+      // one picked before that isn't plugged in now is still the one picked
+      if (settings.lakeCamera && !cams.some((d) => d.deviceId === settings.lakeCamera)) {
+        pick.append(el('option', { value: settings.lakeCamera }, 'the one picked before (not plugged in)'));
+      }
+      pick.value = settings.lakeCamera;
+    })
+    .catch(() => {});
+  return pick;
 }
 
 // A test sheet: one wavy stroke per brush, drawn at about the size the garden
@@ -652,9 +681,38 @@ export class DevPanel {
               rerender();
             },
           }),
-          'print every new flower (this browser only)',
+          'print every new flower drawn here (this browser only)',
+        ),
+        el(
+          'label',
+          { class: 'dev-check' },
+          el('input', {
+            type: 'checkbox',
+            checked: s.printEveryone,
+            disabled: !s.print,
+            onchange: (e) => update({ printEveryone: e.target.checked }),
+          }),
+          'and the ones other people plant, from their own computers',
         ),
         printerStatus(s.print),
+      ),
+
+      el(
+        'section',
+        {},
+        el('h3', {}, 'lake camera'),
+        el('label', { class: 'dev-row' }, el('span', { class: 'dev-label' }, 'camera'), cameraPicker()),
+        el(
+          'label',
+          { class: 'dev-check' },
+          el('input', { type: 'checkbox', checked: s.lakeMirror, onchange: (e) => update({ lakeMirror: e.target.checked }) }),
+          'mirrored (for a camera facing you)',
+        ),
+        el(
+          'p',
+          { class: 'dev-note' },
+          'on only while you’re at the lake; what it sees stays in this browser. a camera plugged in to this computer is listed here once the lake has been allowed a camera.',
+        ),
       ),
 
       el(

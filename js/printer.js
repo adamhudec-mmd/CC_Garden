@@ -1,5 +1,7 @@
 // The label printer: every flower drawn here for the first time comes out of
-// the Brother QL as a label. Redrawing a flower never prints it again.
+// the Brother QL as a label, and, if wanted, every flower anyone else plants
+// in the shared garden from their own computer too. Redrawing a flower never
+// prints it again.
 //
 // The garden hands the drawing to tools/print-bridge.py, running on the
 // computer the printer is connected to, which prints it with
@@ -122,10 +124,11 @@ export async function flowerImage(pixels, colors, when = new Date()) {
   return out.toDataURL('image/png');
 }
 
-// Send a newly planted flower to the printer. The garden doesn't wait for it:
-// the bridge queues it, and reports how the print went in its own window.
-export async function printFlower(flower) {
-  if (!settings.print) return;
+// Send a newly planted flower to the printer: one planted here, or one someone
+// else planted (`theirs`). The garden doesn't wait for it: the bridge queues
+// it, and reports how the print went in its own window.
+export async function printFlower(flower, { theirs = false } = {}) {
+  if (!settings.print || (theirs && !settings.printEveryone)) return;
   try {
     const image = await flowerImage(flower.pixels, flower.colors);
     if (!image) return;

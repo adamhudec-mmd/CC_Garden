@@ -7,7 +7,8 @@ import { OtherBees } from './bees.js';
 import { Album } from './album.js';
 import { Intro } from './intro.js';
 import { TreeScene } from './tree.js';
-import { TreePlace, GatePlace } from './places.js';
+import { LakeScene } from './lake.js';
+import { TreePlace, GatePlace, LakePlace } from './places.js';
 import { seedFlowers } from './seed.js';
 import { printFlower } from './printer.js';
 import { settings, onSettings, lifespanMs, update, DEFAULTS } from './settings.js';
@@ -67,7 +68,13 @@ function applyTextSpray() {
 // own localStorage, the way it used to.
 let mode = 'connecting'; // → 'shared' | 'alone'
 let room = null;
+let others = null; // everyone else's bees, once we're in the room
 const early = []; // flowers planted before the room answered
+// Every flower this page has ever had, so that only one planted since is new
+// (the printer prints those): not the garden that was already there when we
+// came, nor all of it again if the room drops out and comes back.
+const seen = new Set();
+let listening = false; // past the garden that was there when we came
 
 // localStorage keeps only the garden of someone gardening alone, so the shared
 // garden never overwrites it
@@ -101,12 +108,15 @@ function redrawn(f) {
 function fromRoom(records) {
   const here = new Map(garden.flowers.map((f) => [f.id, f]));
   const next = [];
+  const fresh = []; // just planted by someone else
   for (const r of Object.values(records)) {
     if (!store.isRecord(r)) continue;
     try {
       let f = here.get(r.id);
       if (!f) {
         f = new Flower({ ...r, pixels: store.decodeGrid(r.pixels, store.sizeOf(r)) });
+        if (listening && !seen.has(r.id)) fresh.push(f);
+        seen.add(r.id);
       } else {
         if (f.rev !== r.rev) f.replace({ ...r, pixels: store.decodeGrid(r.pixels, store.sizeOf(r)) });
         // being tended here, its clock is held back until we let go of it
@@ -120,6 +130,8 @@ function fromRoom(records) {
     }
   }
   garden.setFlowers(next);
+  // the printer's browser prints other people's new flowers too, if wanted
+  for (const f of fresh) printFlower(f, { theirs: true });
 }
 
 // The withering settings are the room's, so a flower withers on the same
@@ -161,12 +173,16 @@ async function joinRoom() {
   }
   room.flowers.putMany(early.splice(0).map(store.toRecord));
   fromRoom(room.flowers.get());
+  listening = true;
   room.flowers.onChange(fromRoom);
   room.withering.onChange(witheringFromRoom);
   // the album is everyone's too
   album.useRoom(room.album);
   // and everyone else's bees, wherever we are both
-  new OtherBees(room.people, bee, () => (studio.isOpen ? 'studio' : album.isOpen ? 'album' : here), garden);
+  // (resting on a spot at the tree, they sit on their seat there on ours)
+  others = new OtherBees(room.people, bee, () => (studio.isOpen ? 'studio' : album.isOpen ? 'album' : here), garden, {
+    seat: (place, spot, key) => (place === 'tree' ? tree.hub.seatOf(spot, key) : null),
+  });
   console.info('[garden] in the shared garden');
 }
 
@@ -206,7 +222,9 @@ const studio = new Studio({
     settle();
     if (!flower) {
       // only a flower's first drawing is printed: replanting a tended one isn't
-      printFlower(garden.plant(pixels, colors));
+      const planted = garden.plant(pixels, colors);
+      seen.add(planted.id);
+      printFlower(planted);
       return;
     }
     if (!pixels.some((v) => v)) {
@@ -274,25 +292,33 @@ window.addEventListener('pagehide', save);
 
 // ---------- the world ----------
 
-// Three places, joined up: the gate (the way in), the garden, and the tree at
-// the back of it. The gate and the tree are laid over the garden, growing in
-// when you go to them and withering away when you leave (scene.js). Each place
-// has its own address, so the browser's back and forward walk between them:
-// the gate is the bare address, the others are #garden and #tree. /#draw opens
-// straight into the studio and /#album into the album, both in the garden.
+// Four places, joined up: the gate (the way in), the garden, the tree at the
+// back of it and the lake down the path. The gate, the tree and the lake are laid over the
+// garden, growing in when you go to them and withering away when you leave
+// (scene.js). Each place has its own address, so the browser's back and
+// forward walk between them: the gate is the bare address, the others are
+// #garden, #tree and #lake. /#draw opens straight into the studio and /#album
+// into the album, both in the garden.
 
 const dock = document.querySelector('.dock');
 const ways = document.querySelector('.places');
 
 const intro = new Intro(document.getElementById('intro'), { onEnter: () => go('garden') });
-const tree = new TreeScene(document.getElementById('tree'), { onBack: () => go('garden') });
-const scenes = { gate: intro, tree };
+const tree = new TreeScene(document.getElementById('tree'), {
+  onBack: () => go('garden'),
+  bee,
+  others: () => others?.sitters('tree') ?? [],
+});
+const lake = new LakeScene(document.getElementById('lake'), { onBack: () => go('garden') });
+const scenes = { gate: intro, tree, lake };
 
 const toTree = new TreePlace(document.getElementById('to-tree'), () => go('tree'));
 const toGate = new GatePlace(document.getElementById('to-gate'), () => go('gate'));
-for (const place of [toTree, toGate]) place.ready.then(() => garden.addPlace(place), () => {});
+const toLake = new LakePlace(document.getElementById('to-lake'), () => go('lake'));
+for (const place of [toTree, toGate, toLake]) place.ready.then(() => garden.addPlace(place), () => {});
 
-const placeOf = (hash) => (hash === '#tree' ? 'tree' : ['#garden', '#draw', '#album'].includes(hash) ? 'garden' : 'gate');
+const placeOf = (hash) =>
+  ['#tree', '#lake'].includes(hash) ? hash.slice(1) : ['#garden', '#draw', '#album'].includes(hash) ? 'garden' : 'gate';
 const addressOf = (place) => (place === 'gate' ? location.pathname + location.search : `#${place}`);
 
 let here = placeOf(location.hash);
@@ -316,7 +342,7 @@ function go(place, { remember = true } = {}) {
   }
   settle();
   // back in the garden by keyboard: carry on from the way you went out
-  if (place === 'garden') ({ tree: toTree, gate: toGate })[from]?.button.focus({ preventScroll: true });
+  if (place === 'garden') ({ tree: toTree, gate: toGate, lake: toLake })[from]?.button.focus({ preventScroll: true });
 }
 
 window.addEventListener('popstate', () => go(placeOf(location.hash), { remember: false }));
@@ -335,3 +361,4 @@ window.__garden = garden;
 window.__studio = studio;
 window.__album = album;
 window.__go = go;
+window.__tree = tree;

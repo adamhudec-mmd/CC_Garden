@@ -9,6 +9,11 @@
 // A flower being dragged rides along in the same message (one message, so the
 // two together stay inside that budget): the others see it carried across
 // their garden, and when it's let go it settles where the room says it was put.
+//
+// So does the spot a bee is resting on at the tree (js/hub.js): it's said by
+// name, with when it sat down and a key of its own, and every garden sits
+// that bee on the same seat of the same spot of its own tree, whatever the
+// size of its screen (js/hub.js decides who has which seat).
 
 import { settings, onSettings } from './settings.js';
 import { smoothDamp } from './bee.js';
@@ -23,12 +28,15 @@ const MEETING = new Set(['gate', 'garden', 'tree']);
 
 export class OtherBees {
   // people: playhtml.people · bee: our own Bee · where(): the place we're in ·
-  // garden: for the flower we're carrying and the ones others carry
-  constructor(people, bee, where, garden) {
+  // garden: for the flower we're carrying and the ones others carry ·
+  // seat(place, spot, key): where the bee with that key resting on that spot
+  // sits on our screen, or null if it hasn't got a seat
+  constructor(people, bee, where, garden, { seat = () => null } = {}) {
     this.people = people;
     this.bee = bee;
     this.where = where;
     this.garden = garden;
+    this.seat = seat;
     this.others = new Map(); // pid → { el, at, vel, target, facing }
     this.carried = new Map(); // pid → id of the flower they're carrying
     this.lastSent = 0;
@@ -47,7 +55,8 @@ export class OtherBees {
 
   // ---------- our bee, out ----------
 
-  // { p: place, x, y, f: our bee, d: the flower we're carrying }, or null
+  // { p: place, x, y, f: our bee, r, rt, rk: the spot it's resting on, since
+  // when and its key there, d: the flower we're carrying }, or null
   #mine() {
     const { bee } = this;
     const place = this.where();
@@ -57,6 +66,7 @@ export class OtherBees {
     // (a finger has no bee, but can still carry a flower)
     if (bee.at && bee.el.classList.contains('shown')) {
       Object.assign(msg, { x: r(bee.at.x / window.innerWidth), y: r(bee.at.y / window.innerHeight), f: bee.facing });
+      if (bee.rest) Object.assign(msg, { r: bee.rest, rt: bee.restAt, rk: bee.restKey });
     }
     const d = this.garden.dragging;
     if (d && place === 'garden') msg.d = { id: d.id, nx: r(d.nx), ny: r(d.ny) };
@@ -99,6 +109,9 @@ export class OtherBees {
       o.target = { x: b.x, y: b.y };
       o.place = b.p;
       o.facing = b.f === -1 ? -1 : 1;
+      o.rest = typeof b.r === 'string' && b.r.length < 40 ? b.r : null;
+      o.restAt = Number.isFinite(b.rt) ? b.rt : 0;
+      o.restKey = typeof b.rk === 'string' && b.rk ? b.rk.slice(0, 16) : person.pid;
     }
     for (const [pid, o] of this.others) {
       if (seen.has(pid)) continue;
@@ -132,7 +145,16 @@ export class OtherBees {
     el.draggable = false;
     el.style.width = `${settings.beeSize}px`;
     document.body.append(el);
-    return { el, at: null, vel: { x: 0, y: 0 }, target: null, facing: 1, place: null };
+    return { el, at: null, vel: { x: 0, y: 0 }, target: null, facing: 1, place: null, rest: null, restAt: 0, restKey: '' };
+  }
+
+  // Other people's bees resting in `place` right now: [{ spot, at, key }].
+  sitters(place) {
+    const out = [];
+    for (const o of this.others.values()) {
+      if (o.rest && o.place === place && o.target) out.push({ spot: o.rest, at: o.restAt, key: o.restKey });
+    }
+    return out;
   }
 
   // ---------- every frame ----------
@@ -153,7 +175,10 @@ export class OtherBees {
         o.at = null; // when it's back, it appears where it is rather than flying in from afar
         continue;
       }
-      const spot = { x: o.target.x * w, y: o.target.y * h };
+      // resting on a spot: on its seat there on our tree, sitting on it rather
+      // than in it (one that hasn't got a seat flies where it is)
+      const seat = o.rest && this.seat(here, o.rest, o.restKey);
+      const spot = seat ? { x: seat.x, y: seat.y - settings.beeSize * 0.3 } : { x: o.target.x * w, y: o.target.y * h };
       if (!o.at) {
         o.at = spot;
         o.vel = { x: 0, y: 0 };

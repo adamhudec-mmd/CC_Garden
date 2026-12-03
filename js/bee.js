@@ -6,14 +6,17 @@
 // beeSmooth is how long it takes to catch up (seconds), 0 is no smoothing.
 // On the drawing sheet it keeps out of the way: the crosshair shows where paint lands.
 // When the mouse leaves the window, the bee waits on the edge where it went out.
+// While the pointer's over a spot to rest on at the tree (js/hub.js), the bee
+// flies to it and sits there (perch), until the pointer moves off it.
 
 import { settings, onSettings } from './settings.js';
 
 // things you can press or pick up (the same list the hand cursor uses in style.css)
-const PRESSABLE = '.word:not(:disabled), #garden.over-flower, #garden.dragging, #intro .door, #tree .note-btn, #tree .way';
+const PRESSABLE = '.word:not(:disabled), #garden.over-flower, #garden.dragging, #intro .door, #tree .note-btn, #tree .way, #tree.over-toy, #tree.holding, #lake .way';
 const AWAY = '#paper';
 const TURN_SPEED = 90; // px/s sideways before it turns to face the way it's going
 const PERK_S = 0.08; // how quickly it grows over something pressable (s)
+const LAND_S = 0.2; // how long it takes to fly to a spot and land on it (s)
 
 // A critically damped spring (the usual "smooth damp"): eases in and out with
 // no overshoot, at any frame rate. Returns [position, velocity].
@@ -47,6 +50,8 @@ export class Bee {
     this.facing = 1; // 1: looking right (as drawn), -1: left
     this.perk = 1; // its size over something pressable
     this.exit = null; // where the mouse left the window, while it's gone
+    this.perch = null; // where it's sitting, {x, y}, while it rests on something
+    this.rest = null; // and what that is called, for other people's gardens (js/bees.js)
     this.last = 0; // time of the last frame
 
     window.addEventListener('pointermove', (e) => this.move(e), { passive: true });
@@ -162,7 +167,13 @@ export class Bee {
     if (away) return;
 
     const prev = this.at;
-    if (this.exit || settings.beeFollow) {
+    if (this.perch && !this.exit) {
+      // resting: it flies to the spot and sits on it, going along as it moves
+      const [x, vx] = smoothDamp(prev.x, this.perch.x, this.vel.x, LAND_S, dt);
+      const [y, vy] = smoothDamp(prev.y, this.perch.y, this.vel.y, LAND_S, dt);
+      this.at = { x, y };
+      this.vel = { x: vx, y: vy };
+    } else if (this.exit || settings.beeFollow) {
       // following, or settling on the edge after the mouse went out
       const spot = this.exit ? this.onScreen(this.exit) : this.behind(settings.beeOffset);
       if (settings.beeSmooth > 0) {
@@ -183,7 +194,7 @@ export class Bee {
     // face the way it's flying
     if (Math.abs(this.vel.x) > TURN_SPEED) this.facing = Math.sign(this.vel.x);
 
-    const pressable = !settings.beeFollow && !!this.target?.closest?.(PRESSABLE);
+    const pressable = !settings.beeFollow && !this.perch && !!this.target?.closest?.(PRESSABLE);
     this.perk = ease(this.perk, pressable ? 1.15 : 1, PERK_S, dt);
 
     this.el.style.transform =

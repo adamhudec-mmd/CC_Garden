@@ -1,14 +1,19 @@
-// The tree: a place of its own, off in the top right corner of the garden.
-// A big sprayed tree full of funny fruit (img/tree@2x.png, sprayed by
-// tools/make-assets.mjs), with a swing hanging off its lowest branch and a note
-// left on the seat. Pressing the note takes it off the swing and opens it: it
-// says what this garden is. The curly vine coming up out of the bottom edge
-// points the way back to the garden. Like the gate, the whole place grows in over the garden and withers
+// The tree: a place of its own, off in the top right corner of the garden,
+// and a place to hang about. A big sprayed tree full of funny fruit
+// (img/tree@2x.png, sprayed by tools/make-assets.mjs), with a swing hanging
+// off its lowest branch and a note left on the seat. Pressing the note takes
+// it off the swing and opens it: it says what this garden is. Round the tree
+// are spots for bees to rest on, leaves and clouds to play with (js/hub.js).
+// The curly vine coming up out of the bottom edge points the way back to the
+// garden. Like the gate, the whole place grows in over the garden and withers
 // away again when you leave (see scene.js).
 
 import { artScale } from './config.js';
 import { loadPicture } from './picture.js';
 import { Scene } from './scene.js';
+import { Hub } from './hub.js';
+
+const NOBODY = () => [];
 
 // Where things are, in px of the pictures (each has 8 px of empty paper all
 // round; their PNGs have 2 × 2 finer pixels to each px, js/picture.js).
@@ -24,9 +29,17 @@ const VINE_FOOT = 132;
 const VINE_TIP = 14;
 
 export class TreeScene extends Scene {
-  constructor(root, { onBack }) {
+  // bee: our own (js/bee.js) · others(): other people's bees resting here
+  // (js/bees.js)
+  constructor(root, { onBack, bee, others = NOBODY }) {
     super(root);
     this.onBack = onBack;
+    this.hub = new Hub(this.canvas, {
+      bee,
+      others,
+      active: () => this.isHere && !this.reading,
+      still: () => this.still,
+    });
     this.noteBtn = root.querySelector('.note-btn');
     this.way = root.querySelector('.way');
     this.reader = root.querySelector('.reader');
@@ -45,11 +58,12 @@ export class TreeScene extends Scene {
       loadPicture('img/swing@2x.png'),
       loadPicture('img/note@2x.png'),
       loadPicture('img/vine@2x.png'),
+      this.hub.load(),
     ]);
   }
 
   get pieces() {
-    return [this.tree, this.swing, this.note, this.vine];
+    return [this.tree, this.swing, this.note, this.vine, ...this.hub.pictures];
   }
 
   #bind() {
@@ -79,6 +93,7 @@ export class TreeScene extends Scene {
   changed() {
     // nothing to press while it's coming or going, or while the note's open
     this.ui.inert = !this.isHere || this.reading;
+    if (!this.isHere) this.hub.leave();
     if (this.state === 'away') {
       this.hover.note = this.hover.way = false;
       this.putBack({ now: true });
@@ -92,6 +107,7 @@ export class TreeScene extends Scene {
 
   show(opts = {}) {
     this.focusOnArrival = !opts.instant;
+    if (this.state === 'away') this.hub.arrive();
     return super.show(opts);
   }
 
@@ -102,6 +118,7 @@ export class TreeScene extends Scene {
     if (!this.isHere || this.reading) return;
     this.reading = true;
     this.ui.inert = true;
+    this.hub.leave();
     this.reader.hidden = false;
     this.root.classList.add('reading');
     this.flight?.cancel();
@@ -161,6 +178,7 @@ export class TreeScene extends Scene {
     const s = Math.min(artScale(w, h), (h * 0.84) / H, (w - 2 * m) / W);
     this.s = s;
     this.at = { x: Math.round((w - W * s) / 2), y: Math.round((h - H * s) / 2) };
+    this.hub.layout(w, h, s, this.at);
 
     // the swing hangs from its knots on the branch
     this.pivot = { x: Math.round(this.at.x + SWING_AT[0] * s), y: Math.round(this.at.y + (SWING_AT[1] + KNOT) * s) };
@@ -199,11 +217,18 @@ export class TreeScene extends Scene {
   draw(ctx, t) {
     const { s, at } = this;
     const put = (pic, x, y) => ctx.drawImage(pic.canvas, Math.round(x), Math.round(y), pic.w * s, pic.h * s);
-    put(this.tree, at.x, at.y);
+    const dt = this.lastT == null ? 0 : Math.min(0.05, Math.max(0, t - this.lastT));
+    this.lastT = t;
+    this.hub.update(dt);
 
-    // the swing goes gently to and fro, by itself
+    put(this.tree, at.x, at.y);
+    // the spots to rest on stand on the ground, behind the swing
+    this.hub.drawSpots(ctx);
+
+    // the swing goes gently to and fro, by itself, and higher while bees sit
+    // on its branch
     const still = this.still || this.reading;
-    const sway = still ? 0 : Math.sin(t * 1.25) * 0.045 + Math.sin(t * 2.7) * 0.006;
+    const sway = still ? 0 : Math.sin(t * 1.25) * (0.045 + 0.11 * this.hub.swingPush) + Math.sin(t * 2.7) * 0.006;
     ctx.save();
     ctx.translate(this.pivot.x, this.pivot.y);
     ctx.transform(1, 0, sway, 1, 0, 0);
@@ -217,14 +242,18 @@ export class TreeScene extends Scene {
 
     // the vine pointing back to the garden, swaying from where it comes out
     // of the ground, more when wanted (and out of the way while the note's open)
-    if (this.reading) return;
-    const amp = this.still ? 0 : this.hover.way ? 0.07 : 0.015;
-    const lean = Math.sin(t * (this.hover.way ? 2.4 : 0.8)) * amp;
-    const { foot } = this.vineAt;
-    ctx.save();
-    ctx.translate(foot.x, foot.y);
-    ctx.transform(1, 0, lean, 1, 0, 0);
-    ctx.drawImage(this.vine.canvas, Math.round(-VINE_FOOT * s), Math.round(-VINE_GROUND * s), this.vine.w * s, this.vine.h * s);
-    ctx.restore();
+    if (!this.reading) {
+      const amp = this.still ? 0 : this.hover.way ? 0.07 : 0.015;
+      const lean = Math.sin(t * (this.hover.way ? 2.4 : 0.8)) * amp;
+      const { foot } = this.vineAt;
+      ctx.save();
+      ctx.translate(foot.x, foot.y);
+      ctx.transform(1, 0, lean, 1, 0, 0);
+      ctx.drawImage(this.vine.canvas, Math.round(-VINE_FOOT * s), Math.round(-VINE_GROUND * s), this.vine.w * s, this.vine.h * s);
+      ctx.restore();
+    }
+
+    // the leaves and clouds, over everything
+    this.hub.drawToys(ctx, t);
   }
 }

@@ -6,7 +6,7 @@
   <title>Grain Garden</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Playpen+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Playpen+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -35,6 +35,18 @@
       <feComposite in="fat" in2="mask" operator="in" result="ink"/>
       <feComponentTransfer in="ink"><feFuncA type="discrete" tableValues="0 1 1 1 1 1 1 1"/></feComponentTransfer>
     </filter>
+    <!-- The lightest, for the note on the swing, which is there to be read:
+         every letter's core is kept whole, only its edge is a little speckled. -->
+    <filter id="spray-note" x="-15%" y="-30%" width="130%" height="160%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceGraphic" operator="dilate" radius="0.6" result="fat"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="0.7" result="soft"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="1" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="grain"/>
+      <feComposite in="soft" in2="grain" operator="arithmetic" k1="0" k2="1" k3="-1.5" k4="1.1" result="raw"/>
+      <feComponentTransfer in="raw" result="mask"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>
+      <feComposite in="fat" in2="mask" operator="in" result="ink"/>
+      <feComponentTransfer in="ink"><feFuncA type="discrete" tableValues="0 1 1 1 1 1 1 1"/></feComponentTransfer>
+    </filter>
   </svg>
 
   <canvas id="garden" aria-label="the garden"></canvas>
@@ -45,10 +57,12 @@
   </nav>
 
   <!-- the ways out of the garden: the garden draws the gate and the tree at the
-       back of it, and takes the pointer for them (js/places.js); these buttons
-       sit invisibly over them so a keyboard can go too -->
+       back of it and the path off the bottom of it, and takes the pointer for
+       them (js/places.js); these buttons sit invisibly over them so a keyboard
+       can go too -->
   <nav class="places" aria-label="ways out of the garden">
     <button type="button" id="to-gate" class="place" aria-label="back out through the gate"></button>
+    <button type="button" id="to-lake" class="place" aria-label="go down the path to the lake"></button>
     <button type="button" id="to-tree" class="place" aria-label="go to the tree"></button>
   </nav>
 
@@ -91,6 +105,18 @@
     <button type="button" class="door" aria-label="enter the garden"></button>
   </div>
 
+  <!-- the lake down the path, a place of its own (js/lake.js): its water shows
+       what a camera sees. The video is only where the picture comes from; the
+       canvas shows it, in the shape of the water. -->
+  <div id="lake" class="scene" hidden>
+    <canvas aria-hidden="true"></canvas>
+    <video class="lake-cam" muted playsinline aria-hidden="true"></video>
+    <div class="lake-ui">
+      <p class="lake-status" role="status"></p>
+      <button type="button" class="way" aria-label="back to the garden"></button>
+    </div>
+  </div>
+
   <!-- the tree at the back of the garden, a place of its own (js/tree.js): the
        swing, and the note on it that says what all this is -->
   <div id="tree" class="scene" hidden>
@@ -103,11 +129,13 @@
     <section class="reader" hidden role="dialog" aria-modal="true" aria-labelledby="note-title">
       <div class="reader-inner">
         <article class="reader-sheet">
-          <h2 id="note-title">hello, gardener</h2>
-          <p>this is a garden that only grows what people draw in it. press the pencil and spray a flower. you don't choose the colour or the brush: the garden picks them for you, a new colour with every stroke.</p>
-          <p>nothing here lasts. a planted flower withers, grain by grain, until it's gone. tend it, by opening it and drawing into what's left, and it starts over. or pick it: it goes into the album and stays the way it was.</p>
-          <p>the gate is the way in and out. the tree is just somewhere to sit for a bit.</p>
-          <p class="reader-sign">made in creative coding · HEAD – Genève</p>
+          <h2 id="note-title">hello, gardeners</h2>
+          <div class="reader-body">
+            <p>this is your space to share with others. nothing here lasts. plant flowers. tend to them. take care of each other. be whimsical and build the flower album. everything we need is already here. <span class="scribble-room"></span></p>
+            <span class="scribbles" aria-hidden="true"><img class="scribble-sun" src="img/sun1.png" alt=""><img class="scribble-stars" src="img/stars1.png" alt=""></span>
+          </div>
+          <p class="reader-sign reader-rule" aria-hidden="true">–––––</p>
+          <p class="reader-sign reader-credits"><span>made in creative coding&nbsp;class</span> <span>at head – genève</span> <span>supervised by amaury&nbsp;hamon</span> <span>garden by adam&nbsp;hudec moritz&nbsp;könig</span></p>
         </article>
         <button type="button" class="reader-close word icon" aria-label="put the note back"><i class="glyph"></i></button>
       </div>
