@@ -160,7 +160,7 @@ class Remote {
 
   // what to draw, and its size
   get picture() {
-    return { frame: this.image, w: this.image.naturalWidth, h: this.image.naturalHeight };
+    return { frame: this.image, w: this.image.width, h: this.image.height };
   }
 
   start() {
