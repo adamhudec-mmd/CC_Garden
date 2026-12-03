@@ -41,7 +41,6 @@ const SAYS = {
   // someone else's, shared
   waiting: 'looking across the water…',
   resting: 'the lake is resting: nobody is sharing a camera right now',
-  cut: "can't reach the camera just now, trying again…",
 };
 
 // ---------- the camera ----------
@@ -57,6 +56,10 @@ class Camera {
 
   get showing() {
     return this.state === 'on' && this.video.readyState >= 2 && this.video.videoWidth > 0;
+  }
+
+  get picture() {
+    return { frame: this.video, w: this.video.videoWidth, h: this.video.videoHeight };
   }
 
   async start() {
@@ -141,35 +144,36 @@ class Camera {
   }
 }
 
-// The camera someone else is sharing (js/stream.js), shown the same way.
+// The camera someone else is sharing (js/stream.js): the latest of the
+// pictures it sends, shown the same way.
 class Remote {
-  constructor(link, video, onChange) {
+  constructor(link, onChange) {
     this.link = link;
-    this.video = video;
     this.onChange = onChange;
-    this.state = 'off'; // off → waiting → on, or resting or cut
+    this.image = null;
+    this.state = 'off'; // off → waiting → on, or resting
   }
 
   get showing() {
-    return this.state === 'on' && this.video.readyState >= 2 && this.video.videoWidth > 0;
+    return this.state === 'on' && !!this.image;
+  }
+
+  // what to draw, and its size
+  get picture() {
+    return { frame: this.image, w: this.image.naturalWidth, h: this.image.naturalHeight };
   }
 
   start() {
     if (this.state !== 'off') return;
-    this.link.watch((state, stream) => {
-      if (state === 'on' && this.video.srcObject !== stream) {
-        this.video.srcObject = stream;
-        this.video.play().catch(() => {});
-      } else if (state !== 'on') {
-        this.video.srcObject = null;
-      }
-      this.#set(state);
+    this.link.watch((state, image) => {
+      this.image = state === 'on' ? image : null;
+      if (state !== this.state) this.#set(state);
     });
   }
 
   stop() {
     this.link.unwatch();
-    this.video.srcObject = null;
+    this.image = null;
     this.#set('off');
   }
 
@@ -190,17 +194,14 @@ export class LakeScene extends Scene {
     this.ui = root.querySelector('.lake-ui');
     this.says = root.querySelector('.lake-status');
     this.stream = stream;
-    const ours = root.querySelector('.lake-cam');
-    const theirs = ours.cloneNode();
-    ours.after(theirs);
-    this.camera = new Camera(ours, () => {
+    this.camera = new Camera(root.querySelector('.lake-cam'), () => {
       // ours, once it's showing, goes to everyone if it's to be shared
-      if (this.camera.state === 'on' && settings.lakeShare) stream.share(this.camera.stream);
+      if (this.camera.state === 'on' && settings.lakeShare) stream.share(this.camera.video);
       else stream.unshare();
       stream.cameraState = this.camera.state;
       this.#say();
     });
-    this.remote = new Remote(stream, theirs, () => this.#say());
+    this.remote = new Remote(stream, () => this.#say());
     this.hover = false;
     this.#bind();
     this.boot();
@@ -351,13 +352,13 @@ export class LakeScene extends Scene {
   // water withers or grows grain by grain, so does what the camera shows.
   #camFrame() {
     const { cam, camCtx: c, water } = this;
-    const v = this.source.video;
+    const { frame, w: vw, h: vh } = this.source.picture;
     const [x0, y0, x1, y1] = water.box;
     const bw = x1 - x0 + 1;
     const bh = y1 - y0 + 1;
-    const k = Math.max(bw / v.videoWidth, bh / v.videoHeight);
-    const dw = v.videoWidth * k;
-    const dh = v.videoHeight * k;
+    const k = Math.max(bw / vw, bh / vh);
+    const dw = vw * k;
+    const dh = vh * k;
     c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, cam.width, cam.height);
     c.save();
@@ -366,7 +367,9 @@ export class LakeScene extends Scene {
       c.scale(-1, 1);
       c.translate(-(x0 + bw / 2), 0);
     }
-    c.drawImage(v, x0 + (bw - dw) / 2, y0 + (bh - dh) / 2, dw, dh);
+    // someone else's comes small: shown in big square pixels, like the garden's grain
+    c.imageSmoothingEnabled = this.source === this.camera;
+    c.drawImage(frame, x0 + (bw - dw) / 2, y0 + (bh - dh) / 2, dw, dh);
     c.restore();
     c.globalCompositeOperation = 'destination-in';
     c.drawImage(water.canvas, 0, 0);
