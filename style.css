@@ -186,6 +186,43 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   100% { transform: none; }
 }
 
+/* ---------- the flower of the day ---------- */
+
+/* In handwriting, like the note on the swing: in the garden next to the
+   pencil, bobbing gently, and over the sheet while drawing. */
+.prompt { font-family: var(--hand); font-weight: 400; color: var(--ink); }
+.prompt-label { color: var(--ink-soft); }
+.dock .garden-prompt {
+  max-width: min(360px, calc(100vw - 200px));
+  font-size: 20px;
+  line-height: 1.2;
+  text-align: right;
+  filter: url(#spray-note);
+  animation: prompt-bob 3.4s ease-in-out infinite;
+}
+.garden-prompt .prompt-label { display: block; font-size: 0.8em; }
+.garden-prompt:hover { animation-play-state: paused; }
+@keyframes prompt-bob {
+  0%, 100% { translate: 0 0; rotate: -2deg; }
+  50% { translate: 0 -3px; rotate: -0.5deg; }
+}
+.studio-prompt {
+  width: var(--sheet);
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.2;
+  text-align: center;
+  filter: url(#spray-note);
+  rotate: -1.2deg;
+}
+@media (max-width: 520px) {
+  .dock .garden-prompt { font-size: 17px; }
+  .studio-prompt { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garden-prompt { animation: none; }
+}
+
 /* ---------- studio ---------- */
 
 #studio {
@@ -208,7 +245,7 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
 
 .studio-inner {
   /* the sheet keeps frame.png's proportions and leaves room for the icons below */
-  --sheet: min(610px, calc(100vw - 32px), calc((100vh - 130px) * 252 / 282));
+  --sheet: min(610px, calc(100vw - 32px), calc((100vh - 170px) * 252 / 282));
   display: flex;
   flex-direction: column;
   align-items: center;

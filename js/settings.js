@@ -64,6 +64,9 @@ export const DEFAULTS = {
   // this browser's camera is the lake's, shown to everyone there (js/stream.js);
   // off, the lake shows whoever's sharing theirs
   lakeShare: false,
+  // the flower of the day (js/themes.js) picked in dev mode to try, by id;
+  // '' is today's own
+  theme: '',
 };
 
 const BLACK = '#161418';

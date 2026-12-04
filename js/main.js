@@ -11,6 +11,7 @@ import { LakeScene } from './lake.js';
 import { LakeStream } from './stream.js';
 import { TreePlace, GatePlace, LakePlace } from './places.js';
 import { seedFlowers } from './seed.js';
+import { currentTheme, exampleFlowers } from './themes.js';
 import { printFlower } from './printer.js';
 import { settings, onSettings, lifespanMs, update, DEFAULTS } from './settings.js';
 import * as store from './store.js';
@@ -80,11 +81,14 @@ let listening = false; // past the garden that was there when we came
 // localStorage keeps only the garden of someone gardening alone, so the shared
 // garden never overwrites it
 const save = () => {
-  if (mode === 'alone') store.save(garden.flowers);
+  if (mode === 'alone') store.save(garden.flowers.filter((f) => !f.simulated));
 };
 
-// Something happened to some flowers here: tell the room.
-function changed(kind, flowers) {
+// Something happened to some flowers here: tell the room. (Not the simulated
+// ones: they're only in this browser.)
+function changed(kind, all) {
+  const flowers = all.filter((f) => !f.simulated);
+  if (!flowers.length) return;
   if (mode === 'alone') return save();
   if (mode === 'connecting') {
     for (const f of flowers) {
@@ -130,6 +134,8 @@ function fromRoom(records) {
       /* a record we can't read: leave it out */
     }
   }
+  // the simulated flowers stay, until they're taken away or wither
+  for (const f of simulated) if (here.get(f.id) === f) next.push(f);
   garden.setFlowers(next);
   // the printer's browser prints other people's new flowers too, if wanted
   for (const f of fresh) printFlower(f, { theirs: true });
@@ -212,6 +218,7 @@ function gardenAlone() {
 
 const garden = new Garden(document.getElementById('garden'), {
   onTend(flower) {
+    if (flower.simulated) return; // only a picture of what might be: nothing to tend
     const now = Date.now();
     flower.pause(now); // tending holds back the withering
     studio.open(flower, flower.remaining(now));
@@ -254,10 +261,51 @@ const studio = new Studio({
 
 const album = new Album({ onOpen: () => settle(), onClose: () => settle() });
 
-document.getElementById('draw').addEventListener('click', () => {
-  studio.open(null);
-  settle();
-});
+for (const id of ['draw', 'prompt']) {
+  document.getElementById(id).addEventListener('click', () => {
+    studio.open(null);
+    settle();
+  });
+}
+
+// ---------- the flower of the day ----------
+
+// The prompt, in the garden by the pencil and over the sheet (js/themes.js).
+function showPrompt() {
+  const { prompt } = currentTheme();
+  for (const el of document.querySelectorAll('.prompt-text')) el.textContent = prompt;
+  document.getElementById('prompt').setAttribute('aria-label', `today, draw ${prompt}`);
+}
+showPrompt();
+// a new day, a new prompt, even with the page left open
+setInterval(showPrompt, 60 * 1000);
+onSettings(showPrompt);
+
+// Dev mode can fill the garden with flowers that fit the prompt, to see how a
+// day of them might look. They're only in this browser: never sent to the
+// room or saved, and they can't be tended. Taking them away leaves the
+// garden as it was.
+let simulated = [];
+const SIMULATE = 14;
+
+function simulate() {
+  unsimulate();
+  const now = Date.now();
+  for (const { pixels, colors } of exampleFlowers(currentTheme(), SIMULATE)) {
+    // at different ages, like a day's worth planted one after another
+    const f = new Flower({ ...garden.findSpot(), pixels, colors, tendedAt: now - Math.random() * 0.6 * lifespanMs() });
+    f.simulated = true;
+    simulated.push(f);
+    garden.setFlowers([...garden.flowers, f]);
+  }
+}
+
+function unsimulate() {
+  if (!simulated.length) return;
+  const gone = new Set(simulated);
+  simulated = [];
+  garden.setFlowers(garden.flowers.filter((f) => !gone.has(f)));
+}
 
 joinRoom();
 
@@ -287,7 +335,14 @@ onSettings(() => {
 });
 
 applyLook();
-new DevPanel({ exportAlbum: () => album.downloadPng(), clearGarden, clearAlbum: () => album.clear() });
+new DevPanel({
+  exportAlbum: () => album.downloadPng(),
+  clearGarden,
+  clearAlbum: () => album.clear(),
+  simulate,
+  unsimulate,
+  simulatedCount: () => simulated.filter((f) => garden.flowers.includes(f)).length,
+});
 const bee = new Bee();
 
 // keep the stored state fresh if the tab is closed mid-tend

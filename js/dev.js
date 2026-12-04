@@ -5,6 +5,7 @@ import { sprayStamp, sprayLine, bufferToImage } from './brush.js';
 import { toRgbTable, ART, DETAIL, DETAILS, BASE } from './config.js';
 import { BRIDGE, bridgeReady } from './printer.js';
 import { sharingStatus } from './stream.js';
+import { THEMES, currentTheme, themeAfter, themeOn } from './themes.js';
 
 // Lifespan slider is logarithmic: 15 seconds … 7 days.
 const MIN_MIN = 0.25;
@@ -184,7 +185,10 @@ function strokePreview(colors) {
 }
 
 export class DevPanel {
-  constructor({ exportAlbum, clearGarden, clearAlbum } = {}) {
+  constructor({ exportAlbum, clearGarden, clearAlbum, simulate, unsimulate, simulatedCount = () => 0 } = {}) {
+    this.simulate = simulate;
+    this.unsimulate = unsimulate;
+    this.simulatedCount = simulatedCount;
     this.exportAlbum = exportAlbum;
     this.clearGarden = clearGarden;
     this.clearAlbum = clearAlbum;
@@ -262,6 +266,48 @@ export class DevPanel {
       this.el.style.left = '';
       this.el.style.top = '';
     });
+  }
+
+  // The flower of the day (js/themes.js): try the others, and fill the garden
+  // with flowers that fit, to see how a day of them might look.
+  #themeSection(rerender) {
+    const theme = currentTheme();
+    const today = themeOn();
+    const n = THEMES.indexOf(theme) + 1;
+    const btn = (label, onclick, extra = {}) => el('button', { type: 'button', class: 'dev-add', onclick, ...extra }, label);
+    const go = (t) => {
+      update({ theme: t === today ? '' : t.id });
+      // the garden shows the theme picked: refill it if it's filled
+      if (this.simulatedCount()) this.simulate?.();
+      rerender();
+    };
+    const count = this.simulatedCount();
+    return el(
+      'section',
+      {},
+      el('h3', {}, 'flower of the day'),
+      el('p', { class: 'dev-note' }, `${n} of ${THEMES.length}: ${theme.prompt}${theme === today ? ' (today’s)' : ' (picked here, not today’s)'}`),
+      el(
+        'div',
+        { class: 'dev-row' },
+        btn('‹ previous', () => go(themeAfter(-1))),
+        btn('next ›', () => go(themeAfter(1))),
+        btn('today’s', () => go(today), { disabled: theme === today }),
+      ),
+      el(
+        'div',
+        { class: 'dev-row' },
+        btn('fill the garden with these', () => {
+          this.simulate?.();
+          rerender();
+        }),
+        btn(`take them away${count ? ` (${count})` : ''}`, () => {
+          this.unsimulate?.();
+          rerender();
+        }, { disabled: !count }),
+      ),
+      el('p', { class: 'dev-note' }, 'only in this browser: a picture of how the day might look. nobody else sees them, and they can’t be tended.'),
+    );
   }
 
   render() {
@@ -677,6 +723,8 @@ export class DevPanel {
           '+ brush',
         ),
       ),
+
+      this.#themeSection(rerender),
 
       el(
         'section',
