@@ -277,6 +277,32 @@ showPrompt();
 setInterval(showPrompt, 60 * 1000);
 onSettings(showPrompt);
 
+// In an empty garden the prompt waits in the middle of it; once there are
+// flowers it steps aside, next to the pencil, fading out and back in at its
+// new place. It isn't shown until the garden's known (style.css).
+const promptBtn = document.getElementById('prompt');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let promptMoving = null;
+function placePrompt() {
+  if (mode === 'connecting' || promptMoving) return;
+  const centred = !garden.flowers.length;
+  const unplaced = promptBtn.classList.contains('unplaced');
+  if (!unplaced && promptBtn.classList.contains('centred') === centred) return;
+  if (unplaced || calm.matches) {
+    promptBtn.classList.toggle('centred', centred);
+    promptBtn.classList.remove('unplaced');
+    return;
+  }
+  promptMoving = promptBtn.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
+  promptMoving.onfinish = () => {
+    promptBtn.classList.toggle('centred', !garden.flowers.length);
+    promptBtn.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    promptMoving.cancel();
+    promptMoving = null;
+  };
+}
+setInterval(placePrompt, 250);
+
 // Dev mode can fill the garden with flowers that fit the prompt, to see how a
 // day of them might look. They're only in this browser: never sent to the
 // room or saved, and they can't be tended. Taking them away leaves the

@@ -188,9 +188,12 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
 
 /* ---------- the flower of the day ---------- */
 
-/* In handwriting, like the note on the swing: in the garden next to the
-   pencil, bobbing gently, and over the sheet while drawing. */
-.prompt { font-family: var(--hand); font-weight: 400; color: var(--ink); }
+/* In handwriting, like the note on the swing, all one size, its lines kept
+   about as long as each other. In the garden it bobs gently: in the middle
+   while the garden's empty, next to the pencil once there are flowers
+   (js/main.js decides, and hides it until it knows). Over the sheet while
+   drawing. */
+.prompt { font-family: var(--hand); font-weight: 400; color: var(--ink); text-wrap: balance; }
 .prompt-label { color: var(--ink-soft); }
 .dock .garden-prompt {
   max-width: min(360px, calc(100vw - 200px));
@@ -199,8 +202,19 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   text-align: right;
   filter: url(#spray-note);
   animation: prompt-bob 3.4s ease-in-out infinite;
+  transition: transform 140ms ease, opacity 500ms ease;
 }
-.garden-prompt .prompt-label { display: block; font-size: 0.8em; }
+.dock .garden-prompt.centred {
+  position: fixed;
+  inset: 0;
+  width: fit-content;
+  height: fit-content;
+  max-width: min(560px, calc(100vw - 48px));
+  margin: auto;
+  font-size: 28px;
+  text-align: center;
+}
+.dock .garden-prompt.unplaced { opacity: 0; }
 .garden-prompt:hover { animation-play-state: paused; }
 @keyframes prompt-bob {
   0%, 100% { translate: 0 0; rotate: -2deg; }
@@ -217,6 +231,8 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
 }
 @media (max-width: 520px) {
   .dock .garden-prompt { font-size: 17px; }
+  /* a little lower and narrower, clear of the tree at the right edge */
+  .dock .garden-prompt.centred { font-size: 22px; inset: 14vh 0 0 0; max-width: calc(100vw - 110px); }
   .studio-prompt { font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) {
