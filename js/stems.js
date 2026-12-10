@@ -52,7 +52,8 @@ function leaf(buf, pts, at, side, size, value, r, rand, fringe) {
 }
 
 // Spray a random stem into `buf` using pixel value `value`, with the brush
-// `fringe` (as sprayStamp takes it; the default brush if left out).
+// `fringe` (as sprayStamp takes it; the default brush if left out). Gives back
+// where it ends, `tip`, and the points along it, in BASE px.
 export function drawStem(buf, value, rand = Math.random, fringe = undefined) {
   const def = STEMS[Math.floor(rand() * STEMS.length)];
   const m = rand() < 0.5 ? -1 : 1; // mirror half of the time
@@ -67,6 +68,7 @@ export function drawStem(buf, value, rand = Math.random, fringe = undefined) {
   for (const [at, side, size] of def.leaves) {
     leaf(buf, pts, at, side * m, size * LEAF * (0.85 + rand() * 0.3), value, r, rand, fringe);
   }
+  return { tip: pts[pts.length - 1], pts };
 }
 
 // ---------- in the garden ----------

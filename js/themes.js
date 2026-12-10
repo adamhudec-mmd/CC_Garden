@@ -4,22 +4,24 @@
 // flowers that fit it, to see how a day of them might look (js/main.js keeps
 // those to this browser).
 //
-// Each theme draws its own example flowers with the spray brush people use,
-// laid out in BASE px like the seed flowers (js/seed.js), with a stem coming
-// up from the bottom of the paper so they stand in the ground like drawings do.
+// The examples are drawn the way people draw theirs: each starts from one of
+// the predefined stems a new sheet starts with (js/stems.js), in the stem
+// colour, and the flower is sprayed onto its tip with the same brush grain
+// (settings.sprayFringe), kept to the paper's sprayed edge like a drawing on
+// the sheet (noise.js). Laid out in BASE px like the seed flowers (js/seed.js).
 // Every example is put together from parts picked at random (a head, petals,
-// a middle, a stem, leaves, colours, and the theme's own ideas, each with
-// several ways to be), and a garden filled with them never has the same
-// picks twice: each flower is one of a kind, as people's would be.
+// a middle, leaves, colours, and the theme's own ideas, each with several ways
+// to be), and a garden filled with them never has the same picks twice: each
+// flower is one of a kind, as people's would be.
 
 import { ART, BASE, DETAIL } from './config.js';
 import { sprayPath, sprayStamp } from './brush.js';
 import { loop, wobble } from './seed.js';
-import { settings } from './settings.js';
-import { mulberry32 } from './noise.js';
+import { drawStem } from './stems.js';
+import { settings, sprayFringe } from './settings.js';
+import { mulberry32, sprayedEdge } from './noise.js';
 
 const TAU = Math.PI * 2;
-const GROUND = BASE - 3;
 
 // the garden's neon colours (config.js), and the ink
 const C = {
@@ -27,12 +29,12 @@ const C = {
   sky: '#00b4ff', blue: '#2d5bff', violet: '#7c3aff', ink: '#161418', leaf: '#00a843',
 };
 const BRIGHT = [C.red, C.pink, C.orange, C.yellow, C.sky, C.blue, C.violet];
-const GREENS = [C.green, C.green, C.leaf];
 
 // ---------- spraying, in BASE px ----------
 
 const fine = (pts) => pts.map(([x, y]) => [x * DETAIL, y * DETAIL]);
 const jit = (rand, a) => (rand() - 0.5) * 2 * a;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // A kit for drawing one flower: the buffer, its randomness, the colours it
 // uses (pixel value v is colours[v - 1]) and a record of every pick made, so
@@ -40,6 +42,7 @@ const jit = (rand, a) => (rand() - 0.5) * 2 * a;
 function kit(buf, rand) {
   const colors = [];
   const sig = [];
+  const fringe = sprayFringe(0.5); // the grain people's strokes have
   const k = {
     buf,
     rand,
@@ -66,18 +69,30 @@ function kit(buf, rand) {
       return k.ch(BRIGHT.filter((c) => !not.includes(c)));
     },
     path(pts, r, hex) {
-      sprayPath(buf, ART, fine(pts), r * DETAIL, k.v(hex), rand);
+      sprayPath(buf, ART, fine(pts), r * DETAIL, k.v(hex), rand, fringe);
     },
     ring(cx, cy, rx, ry, rot, r, hex, wob = 1) {
       k.path(loop(cx, cy, rx, ry, rot, rand, wob), r, hex);
     },
     dot(x, y, r, hex) {
-      sprayStamp(buf, ART, x * DETAIL, y * DETAIL, r * DETAIL, k.v(hex), rand);
+      sprayStamp(buf, ART, x * DETAIL, y * DETAIL, r * DETAIL, k.v(hex), rand, fringe);
     },
     // a filled blob: rings closing in on the middle
     blob(cx, cy, rx, ry, rot, hex) {
       for (let f = 1; f > 0.08; f -= 0.14) k.ring(cx, cy, rx * f, ry * f, rot, 2.8, hex, 0.5 * f);
     },
+    // The sheet's own start: one of the predefined stems, in the stem colour,
+    // as a new drawing gets. Its tip { x, y }, its foot, and the points along it.
+    stem() {
+      const { tip, pts } = drawStem(buf, k.v(k.stemColor), rand, fringe);
+      return { x: tip[0], y: tip[1], foot: pts[0], pts };
+    },
+    // more stem, drawn on by hand from the tip, as people do to reach a head
+    // they've drawn further off
+    neck(pts, r = 2.8) {
+      k.path(line(pts, rand, 0.7, 12), r, k.stemColor);
+    },
+    stemColor: settings.stemColor,
   };
   return k;
 }
@@ -113,37 +128,24 @@ function heart(cx, cy, s, rot = 0) {
 
 // ---------- parts every theme can use ----------
 
-// A stem from the bottom of the paper up to (x, y): straight, curved, an S,
-// leaning or zigzag, with none to three leaves of one kind. Its points.
-function stem(k, x, y, { hex = k.ch(GREENS), r = 3 + k.rand() * 0.8, styles, leaves } = {}) {
-  const { rand } = k;
-  const style = k.ch(styles || ['straight', 'curve', 's', 'lean', 'zigzag']);
-  const from = 72 + jit(rand, 10);
-  const bend = (style === 'curve' ? 1 : style === 'lean' ? 0.5 : 0) * (8 + rand() * 10) * (rand() < 0.5 ? -1 : 1);
-  const sCurve = style === 's' ? (5 + rand() * 6) * (rand() < 0.5 ? -1 : 1) : 0;
-  const wb = wobble(rand, 1);
-  const pts = [];
-  for (let i = 0; i <= 40; i++) {
-    const t = i / 40;
-    const zig = style === 'zigzag' ? ((i % 10 < 5 ? i % 5 : 5 - (i % 5)) - 2.5) * 1.6 : 0;
-    pts.push([from + (x - from) * t + Math.sin(t * Math.PI) * bend + Math.sin(t * TAU) * sCurve + wb(t * 4) + zig, GROUND + (y - GROUND) * t]);
-  }
-  k.path(pts, r, hex);
-  const count = leaves ?? k.num(0, 3);
-  const kind = k.ch(['oval', 'round', 'pointy', 'heart']);
-  for (let n = 0; n < count; n++) {
-    const at = 0.18 + (n / Math.max(1, count)) * 0.5 + rand() * 0.08;
-    const [lx, ly] = pts[Math.round(at * 40)];
-    const side = n % 2 ? -1 : 1;
-    const a = side > 0 ? -0.5 : Math.PI + 0.5;
-    const size = 7 + rand() * 5;
-    const cx = lx + Math.cos(a) * size, cy = ly + Math.sin(a) * size;
-    if (kind === 'oval') k.ring(cx, cy, size, size * 0.42, a, r * 0.85, hex, 0.6);
-    else if (kind === 'round') k.ring(cx, cy, size * 0.6, size * 0.6, 0, r * 0.85, hex, 0.4);
-    else if (kind === 'pointy') k.path([[lx, ly], [cx + Math.cos(a - 1.2) * size * 0.4, cy + Math.sin(a - 1.2) * size * 0.4], [lx + Math.cos(a) * size * 2, ly + Math.sin(a) * size * 2], [cx + Math.cos(a + 1.2) * size * 0.4, cy + Math.sin(a + 1.2) * size * 0.4], [lx, ly]], r * 0.8, hex);
-    else k.path(heart(cx, cy, size * 1.3, a + Math.PI / 2), r * 0.8, hex);
-  }
-  return pts;
+// Where a head `s` across goes: sitting on the stem's tip, with `room` px
+// kept free above it (for a hat, say). Near the paper's top it comes down over
+// the stem; near a side it moves in, joined to the tip by a little more stem.
+function onTip(k, t, s, room = 0) {
+  const cx = clamp(t.x + jit(k.rand, 3), s + 6, BASE - s - 6);
+  const cy = clamp(t.y - s * 0.85, s + 8 + room, BASE - s - 10);
+  if (Math.abs(cx - t.x) > 4) k.neck([[t.x, t.y], [cx, cy + s * 0.6]]);
+  return [cx, cy];
+}
+
+// A leaf drawn on along the stem, at `at` (0 foot … 1 tip), out to `side`.
+function leafOn(k, t, at, side, size, kind = 'oval') {
+  const [lx, ly] = t.pts[Math.round(clamp(at, 0, 1) * (t.pts.length - 1))];
+  const a = side > 0 ? -0.5 : Math.PI + 0.5;
+  const cx = lx + Math.cos(a) * size, cy = ly + Math.sin(a) * size;
+  if (kind === 'round') k.ring(cx, cy, size * 0.6, size * 0.6, 0, 2.4, k.stemColor, 0.4);
+  else if (kind === 'heart') k.path(heart(cx, cy, size * 1.3, a + Math.PI / 2), 2.4, k.stemColor);
+  else k.ring(cx, cy, size, size * 0.42, a, 2.4, k.stemColor, 0.6);
 }
 
 // A flower's head round (cx, cy), about `s` across from the middle to the
@@ -275,20 +277,21 @@ function sparkle(k, x, y, s, hex) {
 // ---------- the themes ----------
 
 // Each: id, the prompt (what to draw, said playfully), and draw(k), which
-// sprays one example with the kit k.
+// sprays one example with the kit k, starting from the sheet's stem (k.stem()).
 export const THEMES = [
   {
     id: 'coffee',
     prompt: 'a flower that had way too much coffee',
     draw(k) {
       const { rand } = k;
-      const cx = 72 + jit(rand, 10), cy = 48 + jit(rand, 8), s = 24 + rand() * 10;
-      stem(k, cx, cy + s * 0.6, { styles: ['zigzag', 'zigzag', 's', 'curve'] });
+      const t = k.stem();
+      const s = 23 + rand() * 9;
+      const [cx, cy] = onTip(k, t, s);
       const petal = k.ch([C.orange, C.yellow, C.red, C.pink, C.violet]);
       head(k, cx, cy, s, { petal, kinds: ['star', 'pointy', 'daisy', 'spiral', 'double'], middle: k.other(petal) });
-      eyes(k, cx, cy - 2, 6 + rand() * 3, 4 + rand() * 2, C.ink, ['wide', 'spiral', 'one big']);
+      eyes(k, cx, cy - 2, 5 + rand() * 3, 3.5 + rand() * 2, C.ink, ['wide', 'spiral', 'one big']);
       mouth(k, cx, cy + 7, 5, C.ink, ['zigzag', 'o', 'grin']);
-      // buzzing about it: jitters, steam, or a little cup
+      // buzzing about it: jitters, steam, lightning, or a little cup by the stem
       const extra = k.ch(['jitters', 'steam', 'cup', 'bolts']);
       if (extra === 'jitters' || extra === 'bolts') {
         for (let i = 0; i < k.num(4, 8); i++) {
@@ -300,8 +303,8 @@ export const THEMES = [
       } else if (extra === 'steam') {
         for (const dx of [-8, 0, 8]) k.path(line([[cx + dx, cy - s - 4], [cx + dx + 4, cy - s - 12], [cx + dx - 2, cy - s - 20]], rand, 1.2, 8), 1.6, C.sky);
       } else {
-        const x = cx + (rand() < 0.5 ? -1 : 1) * 34, y = 124;
-        k.path([[x - 9, y - 10], [x - 7, y + 8], [x + 7, y + 8], [x + 9, y - 10], [x - 9, y - 10]], 2, C.orange);
+        const x = clamp(t.foot[0] + (t.x > t.foot[0] ? -1 : 1) * 28, 16, BASE - 22), y = 106;
+        k.path([[x - 9, y - 10], [x - 7, y + 8], [x + 7, y + 8], [x + 9, y - 10], [x - 9, y - 10]], 2.2, C.orange);
         k.ring(x + 12, y - 1, 4, 5, 0, 1.6, C.orange, 0.2);
         for (const dx of [-3, 3]) k.path(line([[x + dx, y - 13], [x + dx + 2, y - 20]], rand, 0.8, 6), 1.2, C.sky);
       }
@@ -312,17 +315,18 @@ export const THEMES = [
     prompt: 'a flower that grew on the moon',
     draw(k) {
       const { rand } = k;
-      const cx = 72 + jit(rand, 10), cy = 46 + jit(rand, 8), R = 22 + rand() * 14;
-      // a stem that floats about, curling, with hardly any weight
-      const curls = k.ch([1, 1.5, 2, 2.5]);
-      const amp = 6 + rand() * 8;
-      const from = 72 + jit(rand, 8);
-      const pts = [];
-      for (let i = 0; i <= 60; i++) {
-        const t = i / 60;
-        pts.push([from + (cx - from) * t + Math.sin(t * TAU * curls) * amp * (1 - t), GROUND + (cy + R * 0.9 - GROUND) * t]);
+      const t = k.stem();
+      const R = 22 + rand() * 12;
+      // more stem from the tip, curling up as if it weighed nothing
+      const cx = clamp(t.x + jit(rand, 10), R + 8, BASE - R - 8);
+      const cy = Math.max(R + 8, t.y - R - 10 - rand() * 14);
+      const curls = k.ch([1, 1.5, 2]);
+      const neck = [];
+      for (let i = 0; i <= 30; i++) {
+        const u = i / 30;
+        neck.push([t.x + (cx - t.x) * u + Math.sin(u * TAU * curls) * 6 * (1 - u), t.y + (cy + R * 0.9 - t.y) * u]);
       }
-      k.path(pts, 3, k.ch([C.green, C.leaf, C.sky]));
+      k.path(neck, 2.8, k.stemColor);
       const glow = k.ch([C.yellow, C.violet, C.sky, C.orange, C.pink]);
       const kind = k.ch(['crescent', 'full', 'half', 'ringed']);
       const side = k.ch([-1, 1]);
@@ -336,19 +340,19 @@ export const THEMES = [
           return out;
         };
         const inner = kind === 'half' ? arc(0.01, 0) : arc(R * 0.45, side * -R * 0.15);
-        k.path([...arc(R, 0), ...inner.reverse()], 3.2, glow);
+        k.path([...arc(R, 0), ...inner.reverse()], 3, glow);
       } else {
-        k.ring(cx, cy, R, R, 0, 3.2, glow, 0.6);
-        if (kind === 'ringed') k.ring(cx, cy, R * 1.6, R * 0.4, jit(rand, 0.4), 2.2, k.other(glow), 0.4);
+        k.ring(cx, cy, R, R, 0, 3, glow, 0.6);
+        if (kind === 'ringed') k.ring(cx, cy, R * 1.55, R * 0.4, jit(rand, 0.4), 2.2, k.other(glow), 0.4);
       }
       // craters, and maybe a face
-      for (let i = 0; i < k.num(1, 4); i++) k.ring(cx + side * jit(rand, R * 0.4) + side * R * 0.25, cy + jit(rand, R * 0.5), 1.5 + rand() * 2.5, 1.5 + rand() * 2.5, 0, 1.2, glow, 0.2);
+      for (let i = 0; i < k.num(1, 4); i++) k.ring(cx + side * R * 0.25 + side * jit(rand, R * 0.4), cy + jit(rand, R * 0.5), 1.5 + rand() * 2.5, 1.5 + rand() * 2.5, 0, 1.2, glow, 0.2);
       if (k.ch([false, true])) eyes(k, cx + side * R * 0.35, cy - 3, 3.5, 2.5, C.ink, ['happy', 'dots']);
       // stars about it
       const star = k.other(glow);
       for (let i = 0; i < k.num(1, 5); i++) {
-        const a = rand() * TAU, d = R + 10 + rand() * 18;
-        sparkle(k, cx + Math.cos(a) * d, Math.max(8, cy + Math.sin(a) * d), 3 + rand() * 3, star);
+        const a = rand() * TAU, d = R + 10 + rand() * 16;
+        sparkle(k, clamp(cx + Math.cos(a) * d, 10, BASE - 10), clamp(cy + Math.sin(a) * d, 10, BASE - 30), 3 + rand() * 3, star);
       }
     },
   },
@@ -357,8 +361,10 @@ export const THEMES = [
     prompt: 'a flower wearing a tiny hat',
     draw(k) {
       const { rand } = k;
-      const cx = 72 + jit(rand, 10), cy = 60 + jit(rand, 6), s = 16 + rand() * 8;
-      stem(k, cx, cy + s * 0.8);
+      const t = k.stem();
+      const s = 18 + rand() * 7;
+      const w = 9 + rand() * 4, h = 12 + rand() * 6;
+      const [cx, cy] = onTip(k, t, s, h * 1.6);
       head(k, cx, cy, s, { kinds: ['oval', 'round', 'pointy', 'daisy', 'double', 'star'] });
       // the hat, tipped a little, on top of the head
       const tilt = jit(rand, 0.35);
@@ -367,36 +373,35 @@ export const THEMES = [
       const hat = k.ch(['top hat', 'party', 'beanie', 'crown', 'cowboy', 'beret', 'propeller']);
       const col = k.ch([C.ink, C.red, C.violet, C.blue, C.orange, C.pink]);
       const band = k.other(col);
-      const w = 9 + rand() * 4, h = 12 + rand() * 6;
       if (hat === 'top hat') {
-        k.path(put([[-w * 1.8, 0], [w * 1.8, 0]]), 2.8, col);
-        k.path(put([[-w, 0], [-w * 0.9, -h], [w * 0.9, -h], [w, 0]]), 2.8, col);
-        k.path(put([[-w * 0.95, -3], [w * 0.95, -3]]), 2, band);
+        k.path(put([[-w * 1.8, 0], [w * 1.8, 0]]), 2.6, col);
+        k.path(put([[-w, 0], [-w * 0.9, -h], [w * 0.9, -h], [w, 0]]), 2.6, col);
+        k.path(put([[-w * 0.95, -3], [w * 0.95, -3]]), 1.8, band);
       } else if (hat === 'party') {
-        k.path(put([[-w, 0], [0, -h * 1.5], [w, 0], [-w, 0]]), 2.6, col);
+        k.path(put([[-w, 0], [0, -h * 1.5], [w, 0], [-w, 0]]), 2.4, col);
         k.dot(...put([[0, -h * 1.5 - 3]])[0], 3, band);
         k.path(put([[-w * 0.5, -h * 0.5], [w * 0.4, -h * 0.75]]), 1.6, band);
       } else if (hat === 'beanie') {
         const dome = [];
         for (let i = 0; i <= 16; i++) dome.push([Math.cos(Math.PI + (i / 16) * Math.PI) * w, Math.sin(Math.PI + (i / 16) * Math.PI) * h]);
-        k.path(put(dome), 2.8, col);
-        k.path(put([[-w - 1, 0], [w + 1, 0]]), 3.4, band);
-        k.ring(...put([[0, -h - 4]])[0], 3.5, 3.5, 0, 2.2, band, 0.5);
+        k.path(put(dome), 2.6, col);
+        k.path(put([[-w - 1, 0], [w + 1, 0]]), 3.2, band);
+        k.ring(...put([[0, -h - 4]])[0], 3.5, 3.5, 0, 2, band, 0.5);
       } else if (hat === 'crown') {
-        k.path(put([[-w, 0], [-w, -h], [-w / 2, -h * 0.5], [0, -h * 1.2], [w / 2, -h * 0.5], [w, -h], [w, 0], [-w, 0]]), 2.4, C.yellow);
+        k.path(put([[-w, 0], [-w, -h], [-w / 2, -h * 0.5], [0, -h * 1.2], [w / 2, -h * 0.5], [w, -h], [w, 0], [-w, 0]]), 2.2, C.yellow);
         k.dot(...put([[0, -h * 0.3]])[0], 2, band);
       } else if (hat === 'cowboy') {
-        k.path(put([[-w * 2.2, -4], [-w * 1.6, 0], [w * 1.6, 0], [w * 2.2, -4]]), 2.8, col);
-        k.path(put([[-w * 0.9, 0], [-w * 0.8, -h], [0, -h * 0.75], [w * 0.8, -h], [w * 0.9, 0]]), 2.8, col);
+        k.path(put([[-w * 2.1, -4], [-w * 1.6, 0], [w * 1.6, 0], [w * 2.1, -4]]), 2.6, col);
+        k.path(put([[-w * 0.9, 0], [-w * 0.8, -h], [0, -h * 0.75], [w * 0.8, -h], [w * 0.9, 0]]), 2.6, col);
       } else if (hat === 'beret') {
-        k.ring(...put([[0, -h * 0.35]])[0], w * 1.4, h * 0.45, tilt, 2.8, col, 0.5);
-        k.path(put([[0, -h * 0.8], [1, -h * 1.1]]), 2, col);
+        k.ring(...put([[0, -h * 0.35]])[0], w * 1.4, h * 0.45, tilt, 2.6, col, 0.5);
+        k.path(put([[0, -h * 0.8], [1, -h * 1.1]]), 1.8, col);
       } else {
         const dome = [];
         for (let i = 0; i <= 16; i++) dome.push([Math.cos(Math.PI + (i / 16) * Math.PI) * w, Math.sin(Math.PI + (i / 16) * Math.PI) * h * 0.8]);
-        k.path(put(dome), 2.6, col);
-        k.path(put([[0, -h * 0.8], [0, -h * 1.2]]), 1.6, C.ink);
-        k.path(put([[-w, -h * 1.3], [w, -h * 1.1]]), 2, band);
+        k.path(put(dome), 2.4, col);
+        k.path(put([[0, -h * 0.8], [0, -h * 1.2]]), 1.5, C.ink);
+        k.path(put([[-w, -h * 1.3], [w, -h * 1.1]]), 1.8, band);
       }
     },
   },
@@ -405,46 +410,43 @@ export const THEMES = [
     prompt: 'a very, very sleepy flower',
     draw(k) {
       const { rand } = k;
-      const side = k.ch([-1, 1]);
-      const pose = k.ch(['droop', 'lean', 'nod']);
+      const t = k.stem();
+      // it nods off the way its stem leans
+      const side = t.x === t.foot[0] ? k.ch([-1, 1]) : Math.sign(t.x - t.foot[0]);
+      const s = 15 + rand() * 5;
+      const pose = k.ch(['droop', 'nod', 'flop']);
       let hx, hy;
-      const s = 12 + rand() * 6;
       if (pose === 'droop') {
-        // the stem arches over, and the head hangs from its end
-        const from = 72 - side * 14 + jit(rand, 4);
-        const top = 38 + jit(rand, 8);
-        const tip = [72 + side * (20 + rand() * 8), 66 + jit(rand, 6)];
-        const pts = [];
-        for (let i = 0; i <= 40; i++) {
-          const t = i / 40;
-          pts.push([from + (tip[0] - from) * t, GROUND + (tip[1] - GROUND) * t - Math.sin(t * Math.PI) * (GROUND - top) * 0.75]);
-        }
-        k.path(pts, 3.2, k.ch(GREENS));
-        hx = tip[0] + side * 3;
-        hy = tip[1] + s;
+        // more stem, bowed over from the tip, the head hanging off its end
+        hx = clamp(t.x + side * s * 1.4, s + 6, BASE - s - 6);
+        hy = t.y + s * 0.5;
+        k.neck([[t.x, t.y], [t.x + side * s * 0.6, t.y - s * 0.7], [hx, hy - s * 0.8]]);
+      } else if (pose === 'nod') {
+        hx = clamp(t.x + side * s * 0.6, s + 6, BASE - s - 6);
+        hy = t.y - s * 0.5;
       } else {
-        // leaning or nodding: tipped right over to one side
-        hx = 72 + side * (pose === 'lean' ? 30 : 16);
-        hy = pose === 'lean' ? 86 : 62;
-        stem(k, hx - side * s * 0.6, hy + s * 0.5, { styles: ['curve', 'lean'] });
+        // flopped right over sideways
+        hx = clamp(t.x + side * s * 1.2, s + 6, BASE - s - 6);
+        hy = t.y - s * 0.1;
+        k.neck([[t.x, t.y], [hx - side * s * 0.6, hy]]);
       }
       head(k, hx, hy, s, { kinds: ['oval', 'round', 'daisy', 'double'], middles: ['ring', 'dot'] });
       // eyes shut, maybe a nightcap
       for (const e of [-1, 1]) k.path([[hx + e * 4 - 2, hy], [hx + e * 4, hy + 1.5], [hx + e * 4 + 2, hy]], 1.2, C.ink);
       if (k.ch([false, true])) {
         const c = k.ch([C.blue, C.violet, C.sky, C.red]);
-        k.path([[hx - s * 0.7, hy - s * 0.6], [hx + side * s * 1.4, hy - s * 1.5], [hx + s * 0.7, hy - s * 0.6], [hx - s * 0.7, hy - s * 0.6]], 2.2, c);
-        k.ring(hx + side * s * 1.5, hy - s * 1.55, 3, 3, 0, 1.8, C.yellow, 0.3);
+        k.path([[hx - s * 0.7, hy - s * 0.6], [hx + side * s * 1.3, hy - s * 1.5], [hx + s * 0.7, hy - s * 0.6], [hx - s * 0.7, hy - s * 0.6]], 2, c);
+        k.ring(hx + side * s * 1.4, hy - s * 1.55, 3, 3, 0, 1.6, C.yellow, 0.3);
       }
-      // zzz, getting bigger
-      let zx = hx - side * (s + 6), zy = hy - s - 12;
+      // zzz, getting bigger as they float up
+      let zx = hx - side * (s + 4), zy = hy - s - 10;
       const zc = k.ch([C.ink, C.blue, C.violet]);
-      for (let i = 0, z = 4 + rand() * 2; i < k.num(2, 4); i++, z += 2) {
+      for (let i = 0, z = 4 + rand() * 2; i < k.num(2, 4) && zy > 8; i++, z += 2) {
         k.path([[zx, zy], [zx + z, zy], [zx, zy + z], [zx + z, zy + z]], 1.4, zc);
         zx -= side * (z + 3);
         zy -= z + 3;
       }
-      if (k.ch([false, true])) sparkle(k, 72 - side * 40, 18 + rand() * 10, 4, C.yellow);
+      if (k.ch([false, true])) sparkle(k, clamp(72 - side * 40, 12, BASE - 12), 16 + rand() * 10, 4, C.yellow);
     },
   },
   {
@@ -452,13 +454,11 @@ export const THEMES = [
     prompt: 'a flower made only of circles',
     draw(k) {
       const { rand } = k;
-      const cx = 72 + jit(rand, 10), cy = 52 + jit(rand, 6), R = 14 + rand() * 10;
-      // a stem of beads, or a plain one, and round leaves
-      const green = k.ch(GREENS);
-      if (k.ch([false, true])) {
-        for (let y = GROUND - 3; y > cy + R + 4; y -= 6) k.ring(cx + Math.sin(y * 0.15) * 3, y, 2.4, 2.4, 0, 1.6, green, 0.2);
-      } else stem(k, cx, cy + R + 6, { hex: green, leaves: 0 });
-      for (let i = 0; i < k.num(0, 3); i++) k.ring(cx + (i % 2 ? -1 : 1) * (13 + rand() * 6), 100 + i * 12 + jit(rand, 4), 5 + rand() * 4, 5 + rand() * 4, 0, 2.4, green, 0.5);
+      const t = k.stem();
+      const R = 16 + rand() * 7;
+      const [cx, cy] = onTip(k, t, R * 1.45);
+      // round leaves added on the stem
+      for (let i = 0; i < k.num(0, 2); i++) leafOn(k, t, 0.3 + i * 0.25, i % 2 ? -1 : 1, 6 + rand() * 3, 'round');
       const a1 = k.ch(BRIGHT), a2 = k.other(a1), a3 = k.other(a1, a2);
       const kind = k.ch(['ring of circles', 'target', 'cluster', 'olympic']);
       if (kind === 'ring of circles') {
@@ -469,7 +469,7 @@ export const THEMES = [
         }
         k.ring(cx, cy, R * 0.5, R * 0.5, 0, 2.4, a2, 0.4);
       } else if (kind === 'target') {
-        for (let f = 1, i = 0; f > 0.15; f -= 0.24, i++) k.ring(cx, cy, R * 1.3 * f, R * 1.3 * f, 0, 2.6, [a1, a2, a3][i % 3], 0.4);
+        for (let f = 1, i = 0; f > 0.15; f -= 0.24, i++) k.ring(cx, cy, R * 1.3 * f, R * 1.3 * f, 0, 2.4, [a1, a2, a3][i % 3], 0.4);
       } else if (kind === 'cluster') {
         for (let i = 0; i < 9; i++) {
           const a = rand() * TAU, d = rand() * R;
@@ -478,12 +478,12 @@ export const THEMES = [
         }
       } else {
         for (let i = 0; i < 5; i++) {
-          const x = cx + (i - 2) * R * 0.55, y = cy + (i % 2) * R * 0.45;
+          const x = cx + (i - 2) * R * 0.55, y = cy - R * 0.2 + (i % 2) * R * 0.45;
           k.ring(x, y, R * 0.45, R * 0.45, 0, 2.2, [a1, a2, a3, C.ink, C.green][i], 0.3);
         }
       }
       // bubbles floating up
-      for (let i = 0; i < k.num(0, 5); i++) k.ring(cx + jit(rand, 40), 8 + rand() * 26, 1.5 + rand() * 3, 1.5 + rand() * 3, 0, 1.3, k.ch([a1, a2, a3]), 0.2);
+      for (let i = 0; i < k.num(0, 5); i++) k.ring(clamp(cx + jit(rand, 36), 10, BASE - 10), 10 + rand() * Math.max(4, cy - R * 1.6 - 14), 1.5 + rand() * 3, 1.5 + rand() * 3, 0, 1.3, k.ch([a1, a2, a3]), 0.2);
     },
   },
   {
@@ -491,41 +491,25 @@ export const THEMES = [
     prompt: 'the shyest flower in the garden',
     draw(k) {
       const { rand } = k;
+      const t = k.stem();
       const side = k.ch([-1, 1]);
-      const hide = k.ch(['leaf', 'two leaves', 'petals', 'ground']);
-      const s = 10 + rand() * 6;
-      const green = k.ch(GREENS);
+      const hide = k.ch(['leaf', 'two leaves', 'petals']);
+      const s = 14 + rand() * 5;
       const blush = k.ch([C.pink, C.red, C.orange]);
-      let cx, cy;
-      if (hide === 'ground') {
-        // only just peeking up out of the ground
-        const big = s * 1.6;
-        cx = 72 + jit(rand, 16);
-        cy = GROUND - 22;
-        head(k, cx, cy, big, { kinds: ['round', 'oval', 'daisy'], middles: ['dot'] });
-        k.dot(cx + side * 5, cy - 4, 2.2, C.ink);
-        k.dot(cx + side * 11, cy + 2, 3, blush);
-        // the ground it's hiding in, heaped up over the rest of it
-        k.blob(cx, GROUND - 4, 44, 14, 0, green);
-        return;
-      }
-      cx = 72 + side * 9 + jit(rand, 5);
-      cy = 60 + jit(rand, 8);
-      stem(k, cx, cy + s, { hex: green, leaves: 0 });
+      const [cx, cy] = onTip(k, t, s);
       head(k, cx, cy, s, { kinds: ['oval', 'round', 'pointy', 'daisy'], middles: ['dot', 'ring'] });
       k.dot(cx + side * 4, cy - 2, 1.8, C.ink);
-      k.dot(cx + side * 9, cy + 2, 2.6, blush);
+      k.dot(cx + side * 9, cy + 2, 2.4, blush);
       if (hide === 'petals') {
         // covering its face with two big petal-hands
         for (const e of [-1, 1]) k.blob(cx + e * s * 0.45, cy + s * 0.2, s * 0.4, s * 0.75, e * 0.4, k.ch(BRIGHT));
-        return;
-      }
-      // behind a huge leaf (or two), sprayed solid so it covers the rest
-      const leaves = hide === 'two leaves' ? [-1, 1] : [-side];
-      for (const e of leaves) {
-        const lx = cx + e * 12, ly = cy + 12, rot = e < 0 ? Math.PI + 1.0 : -1.0;
-        k.blob(lx, ly, 24 + rand() * 6, 13 + rand() * 3, rot, green);
-        k.path([[lx - e * 16, ly + 14], [lx + e * 14, ly - 12]], 1.4, C.leaf);
+      } else {
+        // behind a huge leaf (or two) grown from its stem, sprayed solid so it hides the rest
+        for (const e of hide === 'two leaves' ? [-1, 1] : [-side]) {
+          const lx = cx + e * 11, ly = cy + 11, rot = e < 0 ? Math.PI + 1.0 : -1.0;
+          k.blob(lx, ly, 22 + rand() * 5, 12 + rand() * 3, rot, k.stemColor);
+          k.path([[lx - e * 15, ly + 13], [lx + e * 13, ly - 11]], 1.4, C.leaf);
+        }
       }
     },
   },
@@ -534,65 +518,68 @@ export const THEMES = [
     prompt: 'a flower from the bottom of the sea',
     draw(k) {
       const { rand } = k;
-      const cx = 72 + jit(rand, 10), by = 92 + jit(rand, 8);
+      const t = k.stem();
       const kind = k.ch(['anemone', 'coral', 'jelly', 'kelp']);
       const a1 = k.ch([C.orange, C.pink, C.violet, C.red, C.yellow]), a2 = k.other(a1);
+      const cx = t.x, by = t.y - 3;
       if (kind === 'anemone') {
-        for (const e of [-1, 1]) k.path(line([[cx + e * 6, GROUND], [cx + e * 4, by + 6]], rand, 0.4), 3.4, C.green);
-        k.ring(cx, by, 16, 7, 0, 3, a1, 0.6);
-        const n = k.num(6, 11);
+        // a body on the tip, tentacles waving up out of it
+        k.ring(cx, by, 13, 6, 0, 2.6, a1, 0.6);
+        const n = k.num(6, 10);
         for (let i = 0; i < n; i++) {
           const a = -Math.PI + 0.35 + (i / (n - 1)) * (Math.PI - 0.7);
-          const len = 26 + rand() * 20, ph = rand() * TAU;
+          const len = Math.min(16 + rand() * 18, by - 14), ph = rand() * TAU;
           const pts = [];
           for (let j = 0; j <= 20; j++) {
-            const t = j / 20, d = len * t, sway = Math.sin(t * 6 + ph) * 4 * t;
-            pts.push([cx + Math.cos(a) * (14 + d) - Math.sin(a) * sway, by - 3 + Math.sin(a) * (6 + d) + Math.cos(a) * sway]);
+            const u = j / 20, d = len * u, sway = Math.sin(u * 6 + ph) * 4 * u;
+            pts.push([cx + Math.cos(a) * (11 + d) - Math.sin(a) * sway, by - 3 + Math.sin(a) * (5 + d) + Math.cos(a) * sway]);
           }
-          k.path(pts, 2.4, a2);
-          k.dot(...pts[pts.length - 1], 2.4, a1);
+          k.path(pts, 2.2, a2);
+          k.dot(...pts[pts.length - 1], 2.2, a1);
         }
       } else if (kind === 'coral') {
+        // branching on up from the tip
         const branch = (x, y, a, len, depth) => {
-          const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-          k.path(line([[x, y], [x2, y2]], rand, 0.6, 8), 3.2 - depth * 0.5, a1);
+          const x2 = x + Math.cos(a) * len, y2 = Math.max(10, y + Math.sin(a) * len);
+          k.path(line([[x, y], [x2, y2]], rand, 0.6, 8), 2.8 - depth * 0.4, a1);
           if (depth < 3) for (const d of [-0.45, 0.45]) branch(x2, y2, a + d + jit(rand, 0.15), len * 0.72, depth + 1);
-          else k.dot(x2, y2, 2.4, a2);
+          else k.dot(x2, y2, 2.2, a2);
         };
-        branch(cx, GROUND, -Math.PI / 2 + jit(rand, 0.15), 32 + rand() * 8, 0);
+        branch(cx, t.y, -Math.PI / 2 + jit(rand, 0.15), 18 + rand() * 6, 0);
       } else if (kind === 'jelly') {
-        // a jellyfish-flower floating up off a thread
-        const jy = 44 + jit(rand, 8), w = 20 + rand() * 8;
-        k.path(line([[cx, GROUND], [cx + 4, jy + 50], [cx - 4, jy + 26]], rand, 1, 12), 1.6, C.green);
+        // a jellyfish-flower floating up off the tip on a thread
+        const w = 15 + rand() * 7, jy = Math.max(w + 8, t.y - 28 - rand() * 14);
+        const jx = clamp(cx + jit(rand, 12), w + 6, BASE - w - 6);
+        k.neck([[cx, t.y], [cx + 4, (t.y + jy) / 2 + 6], [jx, jy + 20]], 1.6);
         const dome = [];
-        for (let i = 0; i <= 20; i++) dome.push([cx + Math.cos(Math.PI + (i / 20) * Math.PI) * w, jy + Math.sin(Math.PI + (i / 20) * Math.PI) * w * 0.8]);
-        k.path([...dome, [cx - w, jy]], 3, a1);
+        for (let i = 0; i <= 20; i++) dome.push([jx + Math.cos(Math.PI + (i / 20) * Math.PI) * w, jy + Math.sin(Math.PI + (i / 20) * Math.PI) * w * 0.8]);
+        k.path([...dome, [jx - w, jy]], 2.8, a1);
         for (let i = 0; i < 5; i++) {
-          const x = cx - w * 0.8 + (i / 4) * w * 1.6;
-          k.path(line([[x, jy], [x + 3, jy + 12], [x - 2, jy + 24]], rand, 1, 8), 1.6, a2);
+          const x = jx - w * 0.8 + (i / 4) * w * 1.6;
+          k.path(line([[x, jy], [x + 3, jy + 10], [x - 2, jy + 20]], rand, 1, 8), 1.5, a2);
         }
-        eyes(k, cx, jy - w * 0.3, 5, 2.4, C.ink, ['dots', 'happy']);
+        eyes(k, jx, jy - w * 0.3, 5, 2.4, C.ink, ['dots', 'happy']);
       } else {
-        // kelp, waving, with a shell at its foot
-        for (let s = -1; s <= 1; s++) {
+        // seaweed: fronds waving up off the tip, a pearl among them
+        const n = k.num(2, 4);
+        for (let e = 0; e < n; e++) {
           const pts = [];
-          const ph = rand() * TAU;
+          const ph = rand() * TAU, lean = (e - (n - 1) / 2) * 9, top = 14 + rand() * 22;
           for (let j = 0; j <= 30; j++) {
-            const t = j / 30;
-            pts.push([cx + s * 10 + Math.sin(t * 8 + ph) * 6, GROUND - t * (80 + rand() * 4)]);
+            const u = j / 30;
+            pts.push([cx + lean * u + Math.sin(u * 7 + ph) * 4 * u, t.y - u * (t.y - top)]);
           }
-          k.path(pts, 3, s ? C.green : C.leaf);
+          k.path(pts, 2.4, e % 2 ? C.leaf : k.stemColor);
         }
-        const sx = cx + jit(rand, 14);
-        k.path([[sx - 9, GROUND - 2], [sx, GROUND - 14], [sx + 9, GROUND - 2], [sx - 9, GROUND - 2]], 2, a1);
-        for (const d of [-4, 0, 4]) k.path([[sx, GROUND - 13], [sx + d, GROUND - 2]], 1.2, a2);
+        k.ring(cx + jit(rand, 4), t.y - 6, 3.4, 3.4, 0, 1.6, a2, 0.3);
       }
       // bubbles, and sometimes a fish
-      for (let i = 0; i < k.num(1, 5); i++) k.ring(cx + jit(rand, 40), 10 + rand() * 28, 2 + rand() * 2.5, 2 + rand() * 2.5, 0, 1.3, C.sky, 0.2);
+      for (let i = 0; i < k.num(1, 5); i++) k.ring(clamp(cx + jit(rand, 40), 10, BASE - 10), 10 + rand() * 26, 2 + rand() * 2.5, 2 + rand() * 2.5, 0, 1.3, C.sky, 0.2);
       if (k.ch([false, true])) {
-        const fx = 20 + rand() * 104, fy = 20 + rand() * 30, d = k.ch([-1, 1]);
-        k.ring(fx, fy, 7, 4, 0, 1.8, k.other(a1, a2), 0.3);
-        k.path([[fx - d * 7, fy], [fx - d * 12, fy - 4], [fx - d * 12, fy + 4], [fx - d * 7, fy]], 1.6, k.other(a1, a2));
+        const fx = 20 + rand() * 104, fy = 16 + rand() * 26, d = k.ch([-1, 1]);
+        const fc = k.other(a1, a2);
+        k.ring(fx, fy, 7, 4, 0, 1.8, fc, 0.3);
+        k.path([[fx - d * 7, fy], [fx - d * 12, fy - 4], [fx - d * 12, fy + 4], [fx - d * 7, fy]], 1.6, fc);
       }
     },
   },
@@ -601,42 +588,32 @@ export const THEMES = [
     prompt: "a flower that's secretly a little creature",
     draw(k) {
       const { rand } = k;
-      const cx = 72 + jit(rand, 10), cy = 52 + jit(rand, 6), s = 15 + rand() * 7;
-      const body = k.ch([C.green, C.leaf, C.violet, C.orange]);
-      const walk = k.ch(['legs', 'many legs', 'snail', 'hop']);
-      if (walk === 'snail') {
-        // a snail: the stem lies along the ground as its body, shell behind
-        const d = k.ch([-1, 1]);
-        k.path(line([[cx - d * 34, GROUND - 4], [cx + d * 10, GROUND - 4], [cx, cy + s]], rand, 0.6, 16), 3.4, body);
-        const shx = cx - d * 22, shy = GROUND - 18;
-        const pts = [];
-        for (let i = 0; i <= 60; i++) pts.push([shx + Math.cos(i * 0.32) * i * 0.24, shy + Math.sin(i * 0.32) * i * 0.24]);
-        k.path(pts, 2.4, k.ch(BRIGHT));
-      } else {
-        const n = walk === 'many legs' ? 4 : 2;
-        for (let i = 0; i < n; i++) {
-          const e = n === 2 ? (i ? 1 : -1) : -1.5 + i;
-          const fx = cx + e * (9 + rand() * 4);
-          const knee = walk === 'hop' ? [cx + e * 16, cy + s + 22] : [(cx + fx) / 2 + e * 3, (cy + s + GROUND) / 2];
-          k.path(line([[cx + e * 3, cy + s * 0.9], knee, [fx, GROUND - 4]], rand, 0.6, 10), 2.8, body);
-          k.ring(fx + Math.sign(e) * 4, GROUND - 3, 6, 2.6, 0, 2.2, body, 0.3);
-        }
-        // waving
-        const e = k.ch([-1, 1]);
-        k.path(line([[cx + e * 6, cy + s + 10], [cx + e * 22, cy + s + 2], [cx + e * 26, cy + s - 8]], rand, 0.5, 10), 2.2, body);
+      const t = k.stem();
+      const s = 18 + rand() * 6;
+      const [cx, cy] = onTip(k, t, s);
+      const at = (u) => t.pts[Math.round(u * (t.pts.length - 1))];
+      const body = k.stemColor;
+      // the stem is its body: arms out of it
+      const [ax, ay] = at(0.62);
+      const wave = k.ch([-1, 1]);
+      for (const e of k.ch([[wave], [-1, 1]])) {
+        const up = e === wave;
+        k.neck([[ax, ay], [ax + e * 12, ay - (up ? 4 : -2)], [ax + e * 18, ay - (up ? 14 : -6)]], 2.2);
       }
       head(k, cx, cy, s, { kinds: ['oval', 'round', 'pointy', 'star', 'daisy', 'double'], middles: ['ring', 'ring'] });
-      eyes(k, cx, cy - 3, 4.5, 3.2, C.ink);
+      eyes(k, cx, cy - 3, 4.5, 3, C.ink);
       mouth(k, cx, cy + 4, 4, C.ink, ['smile', 'o', 'grin']);
-      // and something else creaturely: antennae, horns, a tail
-      const extra = k.ch(['antennae', 'none', 'horns', 'tail']);
-      if (extra === 'antennae') for (const e of [-1, 1]) {
-        k.path(line([[cx + e * 4, cy - s * 0.9], [cx + e * 12, cy - s * 1.7]], rand, 0.6, 8), 1.4, C.ink);
-        k.dot(cx + e * 12, cy - s * 1.7, 2.2, C.ink);
-      } else if (extra === 'horns') for (const e of [-1, 1]) k.path([[cx + e * 6, cy - s * 0.8], [cx + e * 9, cy - s * 1.4], [cx + e * 11, cy - s * 0.85]], 1.8, C.yellow);
-      else if (extra === 'tail') {
-        const e = k.ch([-1, 1]);
-        k.path(line([[cx - e * 6, cy + s + 18], [cx - e * 28, cy + s + 26], [cx - e * 34, cy + s + 12]], rand, 1, 10), 2.2, body);
+      // and something else creaturely: antennae, horns, ears
+      const extra = k.ch(['antennae', 'none', 'horns', 'ears']);
+      if (extra === 'antennae') {
+        for (const e of [-1, 1]) {
+          k.path(line([[cx + e * 4, cy - s * 0.9], [cx + e * 11, cy - s * 1.6]], rand, 0.6, 8), 1.4, C.ink);
+          k.dot(cx + e * 11, cy - s * 1.6, 2.2, C.ink);
+        }
+      } else if (extra === 'horns') {
+        for (const e of [-1, 1]) k.path([[cx + e * 6, cy - s * 0.8], [cx + e * 9, cy - s * 1.4], [cx + e * 11, cy - s * 0.85]], 1.8, C.yellow);
+      } else if (extra === 'ears') {
+        for (const e of [-1, 1]) k.ring(cx + e * s * 0.75, cy - s * 0.75, s * 0.28, s * 0.32, 0, 1.8, C.ink, 0.3);
       }
     },
   },
@@ -645,28 +622,13 @@ export const THEMES = [
     prompt: "a flower that's head over heels in love",
     draw(k) {
       const { rand } = k;
+      const t = k.stem();
       const kind = k.ch(['heart petals', 'heart head', 'two in love', 'arrow']);
       const red = k.ch([C.red, C.pink]), other = k.ch([C.pink, C.red, C.violet, C.orange].filter((c) => c !== red));
-      if (kind === 'two in love') {
-        // two flowers leaning in towards each other
-        for (const e of [-1, 1]) {
-          const hx = 72 + e * 16, hy = 52 + jit(rand, 6);
-          const pts = [];
-          const from = 72 + e * 26;
-          for (let i = 0; i <= 30; i++) {
-            const t = i / 30;
-            pts.push([from + (hx - from) * t - e * Math.sin(t * Math.PI) * 10, GROUND + (hy + 12 - GROUND) * t]);
-          }
-          k.path(pts, 3, k.ch(GREENS));
-          head(k, hx, hy, 12 + rand() * 3, { petal: e < 0 ? red : other, kinds: ['oval', 'round', 'pointy'] });
-        }
-        k.path(heart(72, 26, 12), 2, red);
-        return;
-      }
-      const cx = 72 + jit(rand, 10), cy = 52 + jit(rand, 6), s = 16 + rand() * 6;
-      stem(k, cx, cy + s * 0.8, { leaves: k.num(1, 2) });
+      const s = 18 + rand() * 6;
+      const [cx, cy] = onTip(k, t, s);
       if (kind === 'heart head') {
-        k.path(heart(cx, cy, s * 1.9), 3, red);
+        k.path(heart(cx, cy, s * 1.9), 2.8, red);
         eyes(k, cx, cy - 3, 5, 3, C.ink, ['happy', 'dots']);
         mouth(k, cx, cy + 4, 3, C.ink, ['smile']);
       } else {
@@ -674,18 +636,25 @@ export const THEMES = [
         const rot = rand() * TAU;
         for (let i = 0; i < n; i++) {
           const a = rot + (i / n) * TAU;
-          k.path(heart(cx + Math.cos(a) * s * 0.65, cy + Math.sin(a) * s * 0.65, s * 0.75, a - Math.PI / 2), 2.6, i % 2 && n % 2 === 0 ? other : red);
+          k.path(heart(cx + Math.cos(a) * s * 0.65, cy + Math.sin(a) * s * 0.65, s * 0.75, a - Math.PI / 2), 2.4, i % 2 && n % 2 === 0 ? other : red);
         }
-        k.ring(cx, cy, 5, 5, 0, 2.6, C.yellow, 0.4);
-        if (kind === 'arrow') {
-          const a = jit(rand, 0.5) + Math.PI / 6;
-          const x0 = cx - Math.cos(a) * 34, y0 = cy - Math.sin(a) * 34, x1 = cx + Math.cos(a) * 34, y1 = cy + Math.sin(a) * 34;
-          k.path([[x0, y0], [x1, y1]], 1.6, C.ink);
-          k.path([[x1 - Math.cos(a - 0.5) * 6, y1 - Math.sin(a - 0.5) * 6], [x1, y1], [x1 - Math.cos(a + 0.5) * 6, y1 - Math.sin(a + 0.5) * 6]], 1.6, C.ink);
-        }
+        k.ring(cx, cy, 5, 5, 0, 2.4, C.yellow, 0.4);
+      }
+      if (kind === 'arrow') {
+        const a = jit(rand, 0.5) + Math.PI / 6;
+        const x0 = cx - Math.cos(a) * 30, y0 = cy - Math.sin(a) * 30, x1 = cx + Math.cos(a) * 30, y1 = cy + Math.sin(a) * 30;
+        k.path([[x0, y0], [x1, y1]], 1.5, C.ink);
+        k.path([[x1 - Math.cos(a - 0.5) * 6, y1 - Math.sin(a - 0.5) * 6], [x1, y1], [x1 - Math.cos(a + 0.5) * 6, y1 - Math.sin(a + 0.5) * 6]], 1.5, C.ink);
+      } else if (kind === 'two in love') {
+        // a second one drawn in beside it, leaning in close
+        const e = cx < 72 ? 1 : -1;
+        const hx = clamp(cx + e * s * 1.8, s + 6, BASE - s - 6), hy = cy + 4 + jit(rand, 5);
+        const [bx, by] = t.pts[Math.round(0.55 * (t.pts.length - 1))];
+        k.neck([[bx, by], [hx + e * 4, (hy + by) / 2 + 6], [hx, hy + s * 0.6]]);
+        head(k, hx, hy, s * 0.85, { petal: other, kinds: ['oval', 'round', 'pointy'] });
       }
       // little hearts floating off
-      for (let i = 0; i < k.num(1, 5); i++) k.path(heart(72 + jit(rand, 50), 12 + rand() * 20, 6 + rand() * 5, jit(rand, 0.5)), 1.5, k.ch([red, other]));
+      for (let i = 0; i < k.num(1, 5); i++) k.path(heart(clamp(cx + jit(rand, 44), 10, BASE - 10), 12 + rand() * Math.max(6, cy - s - 24), 6 + rand() * 4, jit(rand, 0.5)), 1.5, k.ch([red, other]));
     },
   },
   {
@@ -693,55 +662,61 @@ export const THEMES = [
     prompt: 'a flower ready for a rainy day',
     draw(k) {
       const { rand } = k;
-      const cx = 72 + jit(rand, 10), cy = 48 + jit(rand, 6), R = 24 + rand() * 12;
-      const kind = k.ch(['umbrella', 'cloud', 'drops', 'boots']);
+      const t = k.stem();
+      const kind = k.ch(['umbrella', 'cloud', 'drops', 'rainbow']);
       const col = k.ch([C.yellow, C.red, C.pink, C.orange, C.violet, C.sky]);
+      let cx = t.x, cy = t.y, R = 0;
       if (kind === 'umbrella') {
-        // the stem is the handle, hooked at the bottom
-        k.path(line([[cx, cy], [cx + jit(rand, 2), GROUND - 14]], rand, 0.5), 3, k.ch(GREENS));
-        k.path([[cx, GROUND - 14], [cx + 2, GROUND - 6], [cx - 6, GROUND - 3], [cx - 10, GROUND - 8]], 3, C.green);
+        // its head is an umbrella, opened over the tip, the stem its handle
+        R = 20 + rand() * 9;
+        cx = clamp(t.x, R + 6, BASE - R - 6);
+        cy = Math.max(R * 0.75 + 10, t.y - 2);
         const dome = [];
         for (let i = 0; i <= 30; i++) dome.push([cx + Math.cos(Math.PI + (i / 30) * Math.PI) * R, cy + Math.sin(Math.PI + (i / 30) * Math.PI) * R * 0.75]);
         const n = k.num(3, 6);
         const hem = [];
-        for (let j = 0; j < n; j++) for (let i = 0; i <= 8; i++) hem.push([cx + R - ((j + i / 8) / n) * 2 * R, cy + Math.sin((i / 8) * Math.PI) * 5]);
-        k.path([...dome, ...hem], 3.2, col);
-        for (let j = 1; j < n; j++) k.path([[cx, cy - R * 0.75], [cx + R - (j / n) * 2 * R, cy + 2]], 1.6, col);
-      } else if (kind === 'cloud') {
-        // a flower under its own little cloud
-        stem(k, cx, cy + 30);
-        head(k, cx, cy + 22, 12 + rand() * 4, { kinds: ['oval', 'round', 'daisy'] });
-        const cyy = cy - 14;
-        for (const [dx, dy, r] of [[-14, 2, 9], [0, -4, 12], [14, 2, 9], [-6, 6, 8], [8, 6, 8]]) k.ring(cx + dx, cyy + dy, r, r * 0.8, 0, 2.4, C.sky, 0.4);
-        for (let i = 0; i < k.num(3, 6); i++) {
-          const x = cx - 16 + i * 7 + jit(rand, 2), y = cyy + 16 + rand() * 6;
-          k.path([[x, y], [x - 1.5, y + 5]], 1.4, C.blue);
-        }
-      } else if (kind === 'drops') {
-        // petals that are raindrops
-        stem(k, cx, cy + 14);
-        const n = k.num(5, 8), rot = rand() * TAU;
-        for (let i = 0; i < n; i++) {
-          const a = rot + (i / n) * TAU, d = 14;
-          const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-          const p = 9;
-          k.path([[x + Math.cos(a) * p, y + Math.sin(a) * p], [x + Math.cos(a + 1.8) * p * 0.45, y + Math.sin(a + 1.8) * p * 0.45], [x - Math.cos(a) * p * 0.5, y - Math.sin(a) * p * 0.5], [x + Math.cos(a - 1.8) * p * 0.45, y + Math.sin(a - 1.8) * p * 0.45], [x + Math.cos(a) * p, y + Math.sin(a) * p]], 2.2, k.ch([C.sky, C.blue]));
-        }
-        k.dot(cx, cy, 5, col);
+        for (let j = 0; j < n; j++) for (let i = 0; i <= 8; i++) hem.push([cx + R - ((j + i / 8) / n) * 2 * R, cy + Math.sin((i / 8) * Math.PI) * 4]);
+        k.path([...dome, ...hem], 2.8, col);
+        for (let j = 1; j < n; j++) k.path([[cx, cy - R * 0.75], [cx + R - (j / n) * 2 * R, cy + 2]], 1.5, col);
+        k.dot(cx, cy - R * 0.75 - 2, 2, col);
       } else {
-        // wellies on, under the stem, standing in a puddle
-        stem(k, cx, cy + 14, { leaves: 1 });
-        head(k, cx, cy, 14 + rand() * 4, { kinds: ['oval', 'round', 'pointy', 'double'] });
-        k.ring(cx, GROUND - 2, 30, 4, 0, 2, C.sky, 0.6);
-        for (const e of [-1, 1]) {
-          const bx = cx + e * 8;
-          k.path([[bx - 4, GROUND - 22], [bx - 4, GROUND - 4], [bx + e * 7, GROUND - 4], [bx + e * 7, GROUND - 9], [bx + 4, GROUND - 10], [bx + 4, GROUND - 22]], 2.2, col);
+        const s = 16 + rand() * 5;
+        [cx, cy] = onTip(k, t, s, kind === 'cloud' ? 26 : kind === 'rainbow' ? 14 : 0);
+        R = s;
+        if (kind === 'drops') {
+          // petals that are raindrops
+          const n = k.num(5, 8), rot = rand() * TAU;
+          for (let i = 0; i < n; i++) {
+            const a = rot + (i / n) * TAU;
+            const x = cx + Math.cos(a) * s * 0.9, y = cy + Math.sin(a) * s * 0.9, p = s * 0.6;
+            k.path([[x + Math.cos(a) * p, y + Math.sin(a) * p], [x + Math.cos(a + 1.8) * p * 0.45, y + Math.sin(a + 1.8) * p * 0.45], [x - Math.cos(a) * p * 0.5, y - Math.sin(a) * p * 0.5], [x + Math.cos(a - 1.8) * p * 0.45, y + Math.sin(a - 1.8) * p * 0.45], [x + Math.cos(a) * p, y + Math.sin(a) * p]], 2, k.ch([C.sky, C.blue]));
+          }
+          k.dot(cx, cy, 4, col);
+        } else {
+          head(k, cx, cy, s, { kinds: ['oval', 'round', 'pointy', 'daisy', 'double'] });
+          if (kind === 'cloud') {
+            // under a little rain cloud of its own
+            const cyy = cy - s - 16;
+            for (const [dx, dy, r] of [[-12, 2, 8], [0, -3, 10], [12, 2, 8], [-5, 5, 7], [7, 5, 7]]) k.ring(cx + dx, cyy + dy, r, r * 0.8, 0, 2.2, C.sky, 0.4);
+            for (let i = 0; i < k.num(3, 6); i++) {
+              const x = cx - 14 + i * 6 + jit(rand, 2), y = cyy + 12 + rand() * 4;
+              k.path([[x, y], [x - 1.5, y + 4]], 1.3, C.blue);
+            }
+          } else {
+            // a rainbow over it, after the rain
+            for (const [i, c] of [C.red, C.yellow, C.sky].entries()) {
+              const r = s * 1.7 - i * 4;
+              const arc = [];
+              for (let j = 0; j <= 24; j++) arc.push([cx + Math.cos(Math.PI + (j / 24) * Math.PI) * r, cy + 2 + Math.sin(Math.PI + (j / 24) * Math.PI) * r]);
+              k.path(arc, 1.8, c);
+            }
+          }
         }
       }
       // raindrops all about
       for (let d = 0; d < k.num(3, 8); d++) {
-        const x = 14 + rand() * 116, y = 8 + rand() * 30;
-        if (Math.abs(x - cx) < R && y > cy - R) continue;
+        const x = 14 + rand() * 116, y = 10 + rand() * 30;
+        if (Math.abs(x - cx) < R + 4 && y > cy - R - 30) continue;
         k.path([[x, y], [x - 2, y + 5], [x, y + 7], [x + 2, y + 5], [x, y]], 1.3, C.sky);
       }
     },
@@ -776,6 +751,9 @@ export function exampleFlowers(theme, n, seed = (Math.random() * 2 ** 32) >>> 0)
     const pixels = new Uint8Array(ART * ART);
     const k = kit(pixels, mulberry32(seed + i * 7919));
     theme.draw(k);
+    // kept to the paper, as on the sheet
+    const paper = sprayedEdge(ART, seed + i * 104729);
+    for (let j = 0; j < pixels.length; j++) if (!paper[j]) pixels[j] = 0;
     // its head's kind and colours, and the theme's own picks, make it what it is
     const sig = `${k.sig.join('.')}|${k.colors.join('')}`;
     if (seen.has(sig)) continue;
