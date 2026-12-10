@@ -55,6 +55,8 @@ const CLOUDS = [
   { src: 'img/cloud-1@2x.png', home: [0.13, 0.13] },
   { src: 'img/cloud-2@2x.png', home: [0.87, 0.17] },
   { src: 'img/cloud-3@2x.png', home: [0.42, 0.08] },
+  { src: 'img/cloud-4@2x.png', home: [0.66, 0.05] },
+  { src: 'img/cloud-5@2x.png', home: [0.2, 0.34] },
 ];
 const LEAVES = 9; // how many leaves there are
 const LEAF_SRC = [1, 2, 3, 4, 5].map((i) => `img/leaf-${i}@2x.png`);

@@ -55,15 +55,6 @@ export const DEFAULTS = {
   // and print the flowers other people plant in the shared garden too, from
   // their own computers (so the printer can stand somewhere nobody draws)
   printEveryone: false,
-  // the lake's water shows a camera (js/lake.js): which one, by the browser's
-  // id for it ('' lets the browser pick, which is usually the laptop's own),
-  // and whether it's shown mirrored, as a camera facing you would be (one
-  // looking at something else, like the printer, isn't)
-  lakeCamera: '',
-  lakeMirror: false,
-  // this browser's camera is the lake's, shown to everyone there (js/stream.js);
-  // off, the lake shows whoever's sharing theirs
-  lakeShare: false,
   // the flower of the day (js/themes.js) picked in dev mode to try, by id;
   // '' is today's own
   theme: '',

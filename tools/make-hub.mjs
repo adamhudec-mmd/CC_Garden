@@ -2,7 +2,7 @@
 // same hand and brush as the tree itself (tools/make-assets.mjs), and saves
 // them as PNGs in img/:
 //
-//   cloud-1@2x.png … cloud-3@2x.png   clouds to toss about the sky
+//   cloud-1@2x.png … cloud-5@2x.png   clouds to toss about the sky
 //   leaf-1@2x.png … leaf-5@2x.png     leaves to toss, blow about and watch fall
 //   mushroom@2x.png                   spots for bees to rest on: a mushroom,
 //   log@2x.png                        a log, a sunflower, tulips, and a nest
@@ -204,7 +204,7 @@ function egg(rand) {
 
 if (import.meta.main) {
   // each with dice of its own, so changing one leaves the rest
-  [[46, 22], [38, 19], [30, 16]].forEach(([rx, ry], i) => cloud(rx, ry, mulberry32(SEED + 41 + i)).save(fine(`cloud-${i + 1}`)));
+  [[46, 22], [38, 19], [30, 16], [34, 18], [42, 20]].forEach(([rx, ry], i) => cloud(rx, ry, mulberry32(SEED + 41 + i)).save(fine(`cloud-${i + 1}`)));
   [GREEN, LEAFY, YELLOW, ORANGE, RED].forEach((c, i) => leaf(c, mulberry32(SEED + 51 + i)).save(fine(`leaf-${i + 1}`)));
   mushroom(mulberry32(SEED + 61)).save(fine('mushroom'));
   log(mulberry32(SEED + 62)).save(fine('log'));

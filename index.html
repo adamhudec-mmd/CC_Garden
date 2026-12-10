@@ -64,7 +64,6 @@
        can go too -->
   <nav class="places" aria-label="ways out of the garden">
     <button type="button" id="to-gate" class="place" aria-label="back out through the gate"></button>
-    <button type="button" id="to-lake" class="place" aria-label="go down the path to the lake"></button>
     <button type="button" id="to-tree" class="place" aria-label="go to the tree"></button>
   </nav>
 
@@ -106,18 +105,6 @@
   <div id="intro" class="scene">
     <canvas aria-hidden="true"></canvas>
     <button type="button" class="door" aria-label="enter the garden"></button>
-  </div>
-
-  <!-- the lake down the path, a place of its own (js/lake.js): its water shows
-       what a camera sees. The video is only where the picture comes from; the
-       canvas shows it, in the shape of the water. -->
-  <div id="lake" class="scene" hidden>
-    <canvas aria-hidden="true"></canvas>
-    <video class="lake-cam" muted playsinline aria-hidden="true"></video>
-    <div class="lake-ui">
-      <p class="lake-status" role="status"></p>
-      <button type="button" class="way" aria-label="back to the garden"></button>
-    </div>
   </div>
 
   <!-- the tree at the back of the garden, a place of its own (js/tree.js): the

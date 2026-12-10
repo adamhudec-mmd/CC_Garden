@@ -1,8 +1,6 @@
 // The places you can go from the garden, drawn behind the flowers: the gate
 // you came in by, far off at the back with its fence running off the left
-// edge; stepping stones a third of the way across, coming forward and running
-// off the bottom of the screen to somewhere you can't see from here (the lake,
-// js/lake.js); and the tree in the top right corner, running off the right
+// edge; and the tree in the top right corner, running off the right
 // edge, simpler from here (the close-up is js/tree.js). The garden draws them and
 // takes the pointer for them, like it does for flowers: hovering one shows it
 // can be pressed, pressing it goes there. Each also has an invisible button
@@ -93,54 +91,6 @@ export class TreePlace extends Place {
     ctx.translate(at.x + SWING_AT[0] * s, at.y + (SWING_AT[1] + KNOT) * s);
     ctx.transform(1, 0, Math.sin(this.phase) * this.push, 1, 0, 0);
     ctx.drawImage(swing.canvas, 0, Math.round(-KNOT * s), swing.w * s, swing.h * s);
-    ctx.restore();
-  }
-}
-
-// ---------- the path to the lake ----------
-
-// In px of the path's picture: drawn at its drawing's size, with the same 8 px
-// of paper all round (tools/make-lake.mjs, PATH_SMALL). It runs off the bottom
-// of the screen from row EDGE down; column MIDDLE stands a third of the way
-// across. Whatever's down there, you can't see it from here.
-const PATH_EDGE = 76 + 8;
-const PATH_MIDDLE = 50 + 8;
-const PATH_ACROSS = 1 / 3;
-// Wanted, a fish jumps up from down there, beside the path, and back: how
-// often (s) and what share of that it's out; where it comes up and how far
-// it goes across, how far below the edge it starts and how high it gets (px).
-const JUMP = { every: 1.9, out: 0.55, from: 78, span: 40, below: 14, high: 40 };
-
-export class LakePlace extends Place {
-  async load() {
-    [this.pic, this.fish] = await Promise.all([loadPicture('img/path-small@2x.png'), loadPicture('img/fish-small@2x.png')]);
-  }
-
-  layout(w, h, s) {
-    const { pic } = this;
-    this.s = s;
-    this.at = { x: Math.round(w * PATH_ACROSS - PATH_MIDDLE * s), y: Math.round(h - PATH_EDGE * s) };
-    // pressable where it's on screen
-    this.rect = { x: this.at.x, y: this.at.y, w: pic.w * s, h: PATH_EDGE * s };
-    this.placeButton();
-  }
-
-  // The path lies still. Wanting to go down it, a fish jumps up from the
-  // bottom of the screen now and then, nose up and nose down back in: there's
-  // water down there somewhere.
-  draw(ctx, t, hot, still) {
-    const { pic, fish, s, at } = this;
-    ctx.drawImage(pic.canvas, at.x, at.y, pic.w * s, pic.h * s);
-    if (!hot) return;
-    const u = still ? 0.5 : (t % JUMP.every) / JUMP.every / JUMP.out; // 0 → 1 while it's out
-    if (u > 1) return;
-    const x = JUMP.from + JUMP.span * u;
-    const y = PATH_EDGE + JUMP.below - Math.sin(Math.PI * u) * (JUMP.high + JUMP.below);
-    const slope = (-Math.cos(Math.PI * u) * Math.PI * (JUMP.high + JUMP.below)) / JUMP.span;
-    ctx.save();
-    ctx.translate(at.x + x * s, at.y + y * s);
-    ctx.rotate(Math.atan(slope));
-    ctx.drawImage(fish.canvas, Math.round((-fish.w * s) / 2), Math.round((-fish.h * s) / 2), fish.w * s, fish.h * s);
     ctx.restore();
   }
 }

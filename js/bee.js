@@ -12,7 +12,7 @@
 import { settings, onSettings } from './settings.js';
 
 // things you can press or pick up (the same list the hand cursor uses in style.css)
-const PRESSABLE = '.word:not(:disabled), #garden.over-flower, #garden.dragging, #intro .door, #tree .note-btn, #tree .way, #tree.over-toy, #tree.holding, #lake .way';
+const PRESSABLE = '.word:not(:disabled), #garden.over-flower, #garden.dragging, #intro .door, #tree .note-btn, #tree .way, #tree.over-toy, #tree.holding';
 const AWAY = '#paper';
 const TURN_SPEED = 90; // px/s sideways before it turns to face the way it's going
 const PERK_S = 0.08; // how quickly it grows over something pressable (s)

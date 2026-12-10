@@ -4,7 +4,6 @@ import { settings, update, reset, sprayFringe, sprayRangeOf } from './settings.j
 import { sprayStamp, sprayLine, bufferToImage } from './brush.js';
 import { toRgbTable, ART, DETAIL, DETAILS, BASE } from './config.js';
 import { BRIDGE, bridgeReady } from './printer.js';
-import { sharingStatus } from './stream.js';
 import { THEMES, currentTheme, themeAfter, themeOn } from './themes.js';
 
 // Lifespan slider is logarithmic: 15 seconds … 7 days.
@@ -118,41 +117,6 @@ function printerStatus(on) {
     });
   }
   return out;
-}
-
-// How sharing the lake's camera is going, kept up to date while it's shown.
-function shareStatus() {
-  const out = el('p', { class: 'dev-note' }, sharingStatus());
-  const timer = setInterval(() => {
-    if (!out.isConnected && out.dataset.shown) return clearInterval(timer);
-    if (out.isConnected) out.dataset.shown = '1';
-    out.textContent = sharingStatus();
-  }, 500);
-  return out;
-}
-
-// The cameras this browser can show, to pick the lake's from (js/lake.js).
-// Browsers only list them once a camera's been allowed, by going to the lake;
-// before that there's only the browser's own pick.
-function cameraPicker() {
-  const pick = el(
-    'select',
-    { class: 'dev-select', 'aria-label': "the lake's camera", onchange: (e) => update({ lakeCamera: e.target.value }) },
-    el('option', { value: '' }, 'whichever the browser picks'),
-  );
-  navigator.mediaDevices
-    ?.enumerateDevices?.()
-    .then((devices) => {
-      const cams = devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
-      cams.forEach((d, i) => pick.append(el('option', { value: d.deviceId }, d.label || `camera ${i + 1}`)));
-      // one picked before that isn't plugged in now is still the one picked
-      if (settings.lakeCamera && !cams.some((d) => d.deviceId === settings.lakeCamera)) {
-        pick.append(el('option', { value: settings.lakeCamera }, 'the one picked before (not plugged in)'));
-      }
-      pick.value = settings.lakeCamera;
-    })
-    .catch(() => {});
-  return pick;
 }
 
 // A test sheet: one wavy stroke per brush, drawn at about the size the garden
@@ -755,31 +719,6 @@ export class DevPanel {
           'and the ones other people plant, from their own computers',
         ),
         printerStatus(s.print),
-      ),
-
-      el(
-        'section',
-        {},
-        el('h3', {}, 'lake camera'),
-        el(
-          'label',
-          { class: 'dev-check' },
-          el('input', { type: 'checkbox', checked: s.lakeShare, onchange: (e) => update({ lakeShare: e.target.checked }) }),
-          'share this computer’s camera at the lake with everyone',
-        ),
-        shareStatus(),
-        el('label', { class: 'dev-row' }, el('span', { class: 'dev-label' }, 'camera'), cameraPicker()),
-        el(
-          'label',
-          { class: 'dev-check' },
-          el('input', { type: 'checkbox', checked: s.lakeMirror, onchange: (e) => update({ lakeMirror: e.target.checked }) }),
-          'mirrored (for a camera facing you)',
-        ),
-        el(
-          'p',
-          { class: 'dev-note' },
-          'shared, it’s on while this browser is at the lake, and everyone at the lake sees it live. a camera plugged in to this computer is listed here once the lake has been allowed a camera.',
-        ),
       ),
 
       el(

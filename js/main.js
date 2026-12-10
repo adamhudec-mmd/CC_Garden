@@ -7,9 +7,7 @@ import { OtherBees } from './bees.js';
 import { Album } from './album.js';
 import { Intro } from './intro.js';
 import { TreeScene } from './tree.js';
-import { LakeScene } from './lake.js';
-import { LakeStream } from './stream.js';
-import { TreePlace, GatePlace, LakePlace } from './places.js';
+import { TreePlace, GatePlace } from './places.js';
 import { seedFlowers } from './seed.js';
 import { currentTheme, exampleFlowers } from './themes.js';
 import { printFlower } from './printer.js';
@@ -185,8 +183,6 @@ async function joinRoom() {
   room.withering.onChange(witheringFromRoom);
   // the album is everyone's too
   album.useRoom(room.album);
-  // and the camera someone's sharing at the lake
-  lakeStream.useRoom(room.people);
   // and everyone else's bees, wherever we are both
   // (resting on a spot at the tree, they sit on their seat there on ours)
   others = new OtherBees(room.people, bee, () => (studio.isOpen ? 'studio' : album.isOpen ? 'album' : here), garden, {
@@ -350,12 +346,11 @@ window.addEventListener('pagehide', save);
 
 // ---------- the world ----------
 
-// Four places, joined up: the gate (the way in), the garden, the tree at the
-// back of it and the lake down the path. The gate, the tree and the lake are laid over the
-// garden, growing in when you go to them and withering away when you leave
-// (scene.js). Each place has its own address, so the browser's back and
-// forward walk between them: the gate is the bare address, the others are
-// #garden, #tree and #lake. /#draw opens straight into the studio and /#album
+// Three places, joined up: the gate (the way in), the garden, and the tree at
+// the back of it. The gate and the tree are laid over the garden, growing in
+// when you go to them and withering away when you leave (scene.js). Each place
+// has its own address, so the browser's back and forward walk between them:
+// the gate is the bare address, the others are #garden and #tree. /#draw opens straight into the studio and /#album
 // into the album, both in the garden.
 
 const dock = document.querySelector('.dock');
@@ -367,17 +362,14 @@ const tree = new TreeScene(document.getElementById('tree'), {
   bee,
   others: () => others?.sitters('tree') ?? [],
 });
-const lakeStream = new LakeStream(); // the lake's camera, shared (js/stream.js)
-const lake = new LakeScene(document.getElementById('lake'), { onBack: () => go('garden'), stream: lakeStream });
-const scenes = { gate: intro, tree, lake };
+const scenes = { gate: intro, tree };
 
 const toTree = new TreePlace(document.getElementById('to-tree'), () => go('tree'));
 const toGate = new GatePlace(document.getElementById('to-gate'), () => go('gate'));
-const toLake = new LakePlace(document.getElementById('to-lake'), () => go('lake'));
-for (const place of [toTree, toGate, toLake]) place.ready.then(() => garden.addPlace(place), () => {});
+for (const place of [toTree, toGate]) place.ready.then(() => garden.addPlace(place), () => {});
 
 const placeOf = (hash) =>
-  ['#tree', '#lake'].includes(hash) ? hash.slice(1) : ['#garden', '#draw', '#album'].includes(hash) ? 'garden' : 'gate';
+  hash === '#tree' ? 'tree' : ['#garden', '#draw', '#album'].includes(hash) ? 'garden' : 'gate';
 const addressOf = (place) => (place === 'gate' ? location.pathname + location.search : `#${place}`);
 
 let here = placeOf(location.hash);
@@ -401,7 +393,7 @@ function go(place, { remember = true } = {}) {
   }
   settle();
   // back in the garden by keyboard: carry on from the way you went out
-  if (place === 'garden') ({ tree: toTree, gate: toGate, lake: toLake })[from]?.button.focus({ preventScroll: true });
+  if (place === 'garden') ({ tree: toTree, gate: toGate })[from]?.button.focus({ preventScroll: true });
 }
 
 window.addEventListener('popstate', () => go(placeOf(location.hash), { remember: false }));
