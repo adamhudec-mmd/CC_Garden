@@ -186,7 +186,7 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   100% { transform: none; }
 }
 
-/* ---------- the flower of the day ---------- */
+/* ---------- the flower of the week ---------- */
 
 /* In handwriting, like the note on the swing, all one size, its lines kept
    about as long as each other. In the garden it bobs gently: in the middle
@@ -387,22 +387,6 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   filter: url(#spray-fine); /* the fine spray: small words stay readable */
 }
 
-.album-empty {
-  margin: 20vh 0 0;
-  text-align: center;
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--ink);
-  filter: url(#spray-fine); /* the fine spray: small words stay readable */
-}
-.album-empty small {
-  display: block;
-  margin-top: 10px;
-  font-size: 20px;
-  font-weight: 700;
-  color: #6f6a76;
-}
-
 .stream { position: relative; }
 /* the paper and its sprayed yellow line (js/deco.js), behind the flowers;
    painted in a stack of canvases, so a long album needs no giant one */
@@ -425,8 +409,70 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   width: calc(var(--px) * 1000);
   height: 0;
 }
+/* The weeks, newest first (js/album.js), a sprayed line between them like
+   the one on the note. Each opens with when it was and its prompt. */
 .kept {
   list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+}
+.week {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.week + .week::before {
+  content: "–––––";
+  margin-bottom: 36px;
+  letter-spacing: -0.12em;
+  font-size: 34px;
+  color: #6f6a76;
+  filter: url(#spray-fine);
+}
+.week-head {
+  margin: 0 0 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  font-weight: 400;
+}
+.week-when {
+  font-size: 20px;
+  font-weight: 700;
+  color: #6f6a76;
+  filter: url(#spray-fine); /* the fine spray: small words stay readable */
+}
+.week-prompt {
+  max-width: 20em;
+  font-size: 26px;
+  font-weight: 300;
+  line-height: 1.2;
+  color: var(--ink);
+  text-wrap: balance;
+  filter: url(#spray-note); /* written like the flower of the week in the garden */
+}
+.week-empty {
+  margin: 0;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+  filter: url(#spray-fine);
+}
+.week-empty small {
+  display: block;
+  margin-top: 8px;
+  font-size: 18px;
+  color: #6f6a76;
+}
+.week-flowers {
+  list-style: none;
+  width: 100%;
   margin: 0;
   padding: 0;
   display: grid;

@@ -78,6 +78,7 @@ export function toRecord(f) {
     colors: [...f.colors],
     seed: f.seed,
     bornAt: f.bornAt,
+    theme: f.theme, // the week's prompt it was drawn for
     // time spent being tended doesn't count toward withering
     tendedAt: f.pausedAt == null ? f.tendedAt : f.tendedAt + (Date.now() - f.pausedAt),
     size: ART, // the grid it's drawn on (see DETAIL in js/config.js)

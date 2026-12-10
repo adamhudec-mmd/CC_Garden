@@ -48,7 +48,7 @@ export function paintWithered(d, pixels, rgb, { field, grainA, grainB }, w, stem
 const newRev = () => Math.random().toString(36).slice(2, 10);
 
 export class Flower {
-  constructor({ id, rev, nx, ny, seed, tendedAt, bornAt, pixels, colors }) {
+  constructor({ id, rev, nx, ny, seed, tendedAt, bornAt, theme, pixels, colors }) {
     this.id = id || Math.random().toString(36).slice(2, 10);
     this.rev = rev || newRev();
     this.nx = nx;
@@ -59,6 +59,8 @@ export class Flower {
     // still the same flower, kept alive since then. Flowers from before this
     // was kept count from when they were last tended.
     this.bornAt = Number.isFinite(bornAt) ? bornAt : this.tendedAt;
+    // the id of the week's prompt it was drawn for (js/themes.js), if known
+    this.theme = typeof theme === 'string' && theme.length <= 32 ? theme : null;
     // pixel value v is drawn in colors[v - 1]; each flower keeps its own
     this.colors = toNeon(colors && colors.length ? colors : LEGACY_PALETTE);
     this.pixels = pixels;

@@ -232,15 +232,15 @@ export class DevPanel {
     });
   }
 
-  // The flower of the day (js/themes.js): try the others, and fill the garden
+  // The flower of the week (js/themes.js): try the others, and fill the garden
   // with flowers that fit, to see how a day of them might look.
   #themeSection(rerender) {
     const theme = currentTheme();
-    const today = themeOn();
+    const thisWeek = themeOn();
     const n = THEMES.indexOf(theme) + 1;
     const btn = (label, onclick, extra = {}) => el('button', { type: 'button', class: 'dev-add', onclick, ...extra }, label);
     const go = (t) => {
-      update({ theme: t === today ? '' : t.id });
+      update({ theme: t === thisWeek ? '' : t.id });
       // the garden shows the theme picked: refill it if it's filled
       if (this.simulatedCount()) this.simulate?.();
       rerender();
@@ -249,14 +249,14 @@ export class DevPanel {
     return el(
       'section',
       {},
-      el('h3', {}, 'flower of the day'),
-      el('p', { class: 'dev-note' }, `${n} of ${THEMES.length}: ${theme.prompt}${theme === today ? ' (today’s)' : ' (picked here, not today’s)'}`),
+      el('h3', {}, 'flower of the week'),
+      el('p', { class: 'dev-note' }, `${n} of ${THEMES.length}: ${theme.prompt}${theme === thisWeek ? ' (this week’s)' : ' (picked here, not this week’s)'}`),
       el(
         'div',
         { class: 'dev-row' },
         btn('‹ previous', () => go(themeAfter(-1))),
         btn('next ›', () => go(themeAfter(1))),
-        btn('today’s', () => go(today), { disabled: theme === today }),
+        btn('this week’s', () => go(thisWeek), { disabled: theme === thisWeek }),
       ),
       el(
         'div',

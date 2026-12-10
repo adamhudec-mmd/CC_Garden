@@ -109,8 +109,9 @@ export class Garden {
     return best;
   }
 
-  plant(pixels, colors) {
-    const f = new Flower({ ...this.findSpot(), pixels, colors, tendedAt: Date.now() });
+  // (`more`: anything else the new flower should know, such as its theme)
+  plant(pixels, colors, more = {}) {
+    const f = new Flower({ ...this.findSpot(), ...more, pixels, colors, tendedAt: Date.now() });
     this.flowers.push(f);
     this.#sort();
     this.onChange('plant', [f]);

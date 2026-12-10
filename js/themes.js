@@ -1,5 +1,8 @@
-// The flower of the day: a prompt for what to draw, a different one each
-// day, the same for everyone (it goes by the date, so nobody has to choose it).
+// The flower of the week: a prompt for what to draw, a new one every Monday,
+// the same for everyone (it goes by the date, so nobody has to choose it).
+// Every flower planted remembers the week's prompt it was drawn for, and the
+// album keeps the flowers picked from the garden week by week under theirs: an
+// archive of every week's garden (js/album.js).
 // Dev mode can pick another to try (settings.theme), and fill the garden with
 // flowers that fit it, to see how a day of them might look (js/main.js keeps
 // those to this browser).
@@ -725,13 +728,29 @@ export const THEMES = [
 
 const byId = new Map(THEMES.map((t) => [t.id, t]));
 
-// The theme of a day: one after another, a new one each local day.
-export function themeOn(date = new Date()) {
-  const day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-  return THEMES[((day % THEMES.length) + THEMES.length) % THEMES.length];
+// Weeks start on Monday, in local time. Week 0 is the one the weekly prompt
+// began with; the themes take turns from there, one a week.
+const FIRST_WEEK = Date.UTC(2026, 11, 7); // Monday 7 December 2026
+const WEEK_MS = 7 * 86400000;
+
+// The week a moment falls in: its number, and the Monday it starts on.
+export function weekOf(when = Date.now()) {
+  const d = new Date(when);
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  const index = Math.round((Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) - FIRST_WEEK) / WEEK_MS);
+  return { index, monday };
 }
 
-// The theme in use here: today's, unless another's been picked in dev mode.
+// The theme of the week a moment falls in.
+export function themeOn(when = Date.now()) {
+  const { index } = weekOf(when);
+  return THEMES[((index % THEMES.length) + THEMES.length) % THEMES.length];
+}
+
+// A theme by its id (one a flower remembers), or null.
+export const themeById = (id) => byId.get(id) || null;
+
+// The theme in use here: this week's, unless another's been picked in dev mode.
 export function currentTheme() {
   return byId.get(settings.theme) || themeOn();
 }

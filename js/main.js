@@ -9,7 +9,7 @@ import { Intro } from './intro.js';
 import { TreeScene } from './tree.js';
 import { TreePlace, GatePlace } from './places.js';
 import { seedFlowers } from './seed.js';
-import { currentTheme, exampleFlowers } from './themes.js';
+import { currentTheme, exampleFlowers, themeOn } from './themes.js';
 import { printFlower } from './printer.js';
 import { settings, onSettings, lifespanMs, update, DEFAULTS } from './settings.js';
 import * as store from './store.js';
@@ -228,7 +228,8 @@ const studio = new Studio({
     settle();
     if (!flower) {
       // only a flower's first drawing is printed: replanting a tended one isn't
-      const planted = garden.plant(pixels, colors);
+      // it's drawn for this week's prompt, whatever's being tried in dev mode
+      const planted = garden.plant(pixels, colors, { theme: themeOn().id });
       seen.add(planted.id);
       printFlower(planted);
       return;
@@ -249,7 +250,8 @@ const studio = new Studio({
   },
   // keeping a flower picks it: into the album, out of the garden
   onKeep(pixels, colors, flower) {
-    if (!album.add(pixels, colors)) return false;
+    // into the album under the week it was drawn in
+    if (!album.add(pixels, colors, { drawnAt: flower.bornAt, theme: flower.theme })) return false;
     garden.remove(flower);
     return true;
   },
@@ -264,16 +266,16 @@ for (const id of ['draw', 'prompt']) {
   });
 }
 
-// ---------- the flower of the day ----------
+// ---------- the flower of the week ----------
 
 // The prompt, in the garden by the pencil and over the sheet (js/themes.js).
 function showPrompt() {
   const { prompt } = currentTheme();
   for (const el of document.querySelectorAll('.prompt-text')) el.textContent = prompt;
-  document.getElementById('prompt').setAttribute('aria-label', `today, draw ${prompt}`);
+  document.getElementById('prompt').setAttribute('aria-label', `this week, draw ${prompt}`);
 }
 showPrompt();
-// a new day, a new prompt, even with the page left open
+// a new week, a new prompt, even with the page left open
 setInterval(showPrompt, 60 * 1000);
 onSettings(showPrompt);
 

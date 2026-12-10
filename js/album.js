@@ -2,6 +2,7 @@ import { ART, DETAIL, toRgbTable, toNeon } from './config.js';
 import * as store from './store.js';
 import { settings, onSettings } from './settings.js';
 import { drawFrame } from './deco.js';
+import { weekOf, themeOn, themeById } from './themes.js';
 
 // The album: a pop-up over the garden like the drawing sheet, with a stream of
 // paper running off the top and bottom of the screen and every kept flower
@@ -16,6 +17,11 @@ import { drawFrame } from './deco.js';
 // the album it shows when the room can't be reached, and anything kept while
 // out of reach goes into the shared album the next time the room is there.
 // Flowers are numbered in the order they were kept, across everyone.
+//
+// It's also the garden's archive, week by week: each week has its prompt
+// (js/themes.js), and the album shows the weeks newest first, this week at
+// the top, each under its prompt with the flowers drawn for it (a flower goes
+// under the week it was drawn in, whenever it's kept).
 
 // A kept flower as the room or this browser has it, checked; null if it's unreadable.
 function entryOf(r) {
@@ -24,6 +30,10 @@ function entryOf(r) {
   if (!Array.isArray(r.colors) || !r.colors.every((c) => typeof c === 'string')) return null;
   // (flowers kept before the colours went neon are shown in neon too)
   const e = { id: r.id, keptAt: r.keptAt, colors: toNeon(r.colors), box: [...r.box], size: ART, pixels: r.pixels };
+  // when it was drawn and for which week's prompt (flowers kept before the
+  // album went weekly go under the week they were kept in)
+  e.drawnAt = Number.isFinite(r.drawnAt) ? r.drawnAt : r.keptAt;
+  if (typeof r.theme === 'string' && r.theme.length <= 32) e.theme = r.theme;
   // kept on a grid of another fineness (see DETAIL in js/config.js): resampled to this one
   const size = store.sizeOf(r);
   if (size !== ART) {
@@ -37,6 +47,41 @@ function entryOf(r) {
 
 const dateLabel = (ms) =>
   new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toLowerCase();
+
+// What a week is called in the album: "this week", "last week", or its days,
+// "7 – 13 dec" ("29 dec – 4 jan", with the year if it isn't this one).
+function weekLabel(week, now = Date.now()) {
+  const current = weekOf(now).index;
+  if (week.index === current) return 'this week';
+  if (week.index === current - 1) return 'last week';
+  const a = week.monday;
+  const b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6);
+  const month = (d) => d.toLocaleDateString('en-GB', { month: 'short' }).toLowerCase();
+  const year = b.getFullYear() === new Date(now).getFullYear() ? '' : ` ${b.getFullYear()}`;
+  const from = a.getMonth() === b.getMonth() ? `${a.getDate()}` : `${a.getDate()} ${month(a)}`;
+  return `${from} – ${b.getDate()} ${month(b)}${year}`;
+}
+
+// The album's flowers week by week, newest week first, this week always
+// there: [{ week, label, prompt, entries (newest first) }]. Weeks from before
+// there were weekly prompts have none.
+function weeksOf(entries, now = Date.now()) {
+  const byWeek = new Map();
+  const here = weekOf(now);
+  byWeek.set(here.index, { week: here, entries: [] });
+  for (const e of entries) {
+    const week = weekOf(e.drawnAt);
+    if (!byWeek.has(week.index)) byWeek.set(week.index, { week, entries: [] });
+    byWeek.get(week.index).entries.push(e);
+  }
+  return [...byWeek.values()]
+    .sort((a, b) => b.week.index - a.week.index)
+    .map(({ week, entries }) => {
+      // the prompt its flowers were drawn for, as they remember it
+      const theme = themeById(entries.find((e) => e.theme)?.theme) || (week.index >= 0 ? themeOn(week.monday) : null);
+      return { week, label: weekLabel(week, now), prompt: theme?.prompt ?? '', entries: entries.sort((a, b) => b.keptAt - a.keptAt || (a.id < b.id ? 1 : -1)) };
+    });
+}
 
 // Bounding box of the drawn pixels: [x0, y0, x1, y1], or null if empty.
 function boxOf(pixels) {
@@ -87,7 +132,6 @@ export class Album {
     this.onClose = onClose;
     this.el = document.getElementById('album'); // also what scrolls
     this.list = this.el.querySelector('.kept');
-    this.empty = this.el.querySelector('.album-empty');
     this.openBtn = document.getElementById('album-open');
     this.closeBtn = document.getElementById('album-close');
     // the paper and the sprayed line round it (js/deco.js), behind the flowers
@@ -175,11 +219,6 @@ export class Album {
     this.closeBtn.focus({ preventScroll: true });
   }
 
-  #updateEmpty() {
-    const n = this.entries.length;
-    this.empty.hidden = n > 0;
-  }
-
   close() {
     this.el.hidden = true;
     this.onClose();
@@ -218,8 +257,9 @@ export class Album {
     }
   }
 
+  // (a new week starts a new section, so the week's part of it too)
   #key() {
-    return this.entries.map((e) => e.id).join(',');
+    return `${weekOf().index}:${this.entries.map((e) => e.id).join(',')}`;
   }
 
   // Empty the album: everyone's in the shared garden, and this browser's copy.
@@ -229,13 +269,16 @@ export class Album {
     this.#setEntries([]);
   }
 
-  // Keep a copy of a drawing. Returns false if it couldn't be kept anywhere.
-  add(pixels, colors) {
+  // Keep a copy of a drawing, drawn at `drawnAt` for the week's prompt `theme`
+  // (an id, js/themes.js). Returns false if it couldn't be kept anywhere.
+  add(pixels, colors, { drawnAt = Date.now(), theme = null } = {}) {
     const box = boxOf(pixels);
     if (!box) return false;
     const entry = {
       id: Math.random().toString(36).slice(2, 10),
       keptAt: Date.now(),
+      drawnAt,
+      ...(theme ? { theme } : {}),
       colors: [...colors],
       box,
       size: ART, // the grid it's drawn on
@@ -254,13 +297,40 @@ export class Album {
     return true;
   }
 
+  // Week by week, newest first: each under its prompt, its flowers newest first.
   #render() {
     this.observer.disconnect();
-    const items = [];
-    for (let i = this.entries.length - 1; i >= 0; i--) items.push(this.#item(this.entries[i]));
-    this.list.replaceChildren(...items);
+    const weeks = weeksOf(this.entries).map(({ label, prompt, entries }) => {
+      const li = document.createElement('li');
+      li.className = 'week';
+      const head = document.createElement('h3');
+      head.className = 'week-head';
+      const when = document.createElement('span');
+      when.className = 'week-when';
+      when.textContent = label;
+      head.append(when);
+      if (prompt) {
+        const what = document.createElement('span');
+        what.className = 'week-prompt';
+        what.textContent = prompt;
+        head.append(what);
+      }
+      li.append(head);
+      if (entries.length) {
+        const ol = document.createElement('ol');
+        ol.className = 'week-flowers';
+        ol.append(...entries.map((e) => this.#item(e)));
+        li.append(ol);
+      } else {
+        const none = document.createElement('p');
+        none.className = 'week-empty';
+        none.innerHTML = 'nothing kept yet<small>open a flower in the garden and keep it</small>';
+        li.append(none);
+      }
+      return li;
+    });
+    this.list.replaceChildren(...weeks);
     this.shown = this.#key();
-    this.#updateEmpty();
   }
 
   #item(entry) {
@@ -293,33 +363,44 @@ export class Album {
     canvas.getContext('2d').putImageData(imageOf(entry), 0, 0);
   }
 
-  // The whole album as one tall PNG, laid out like the stream: newest first,
-  // on the paper strip, one art px drawn as EXPORT_PX image px. Resolves to a Blob.
+  // The whole album as one tall PNG, laid out like the stream: week by week,
+  // newest first, each under its prompt, on the paper strip, one art px drawn
+  // as EXPORT_PX image px. Resolves to a Blob.
   async exportPng() {
     const k = EXPORT_W / 460; // image px per css px of the on-screen stream
     const hand = getComputedStyle(document.documentElement).getPropertyValue('--hand').trim() || 'sans-serif';
     const titleFont = `700 ${30 * k}px ${hand}`;
     const labelFont = `700 ${20 * k}px ${hand}`;
-    await Promise.all([document.fonts.load(titleFont, 'album'), document.fonts.load(labelFont, 'no. 0')]);
+    const promptFont = `300 ${26 * k}px ${hand}`;
+    await Promise.all([document.fonts.load(titleFont, 'album'), document.fonts.load(labelFont, 'no. 0'), document.fonts.load(promptFont, 'a flower')]);
     const strip = new Image();
     strip.src = 'img/strip.png';
     await strip.decode();
 
     const measure = document.createElement('canvas').getContext('2d');
-    const items = [...this.entries].reverse().map((entry) => {
+    const itemOf = (entry) => {
       const label = `no. ${entry.no} · ${dateLabel(entry.keptAt)}`;
       measure.font = labelFont;
       const [x0, y0, x1, y1] = entry.box;
       const w = (x1 - x0 + 1) * EXPORT_PX;
       const h = (y1 - y0 + 1) * EXPORT_PX;
       return { entry, label, w, h, lw: measure.measureText(label).width };
-    });
+    };
+    // the weeks that have flowers, each with its heading
+    const weeks = weeksOf(this.entries)
+      .filter((wk) => wk.entries.length)
+      .map((wk) => ({ ...wk, items: wk.entries.map(itemOf) }));
 
     const titleH = 30 * k * 1.4;
     const labelH = 20 * k * 1.4 + 10 * k; // the caption plus its gap and margin
+    const headH = 20 * k * 1.4 + 26 * k * 1.4 + 30 * k; // a week's two lines and the room under them
     const gap = 44 * k;
+    const weekGap = 70 * k;
     let height = 72 * k + titleH + 28 * k;
-    height += items.reduce((sum, it) => sum + it.h + labelH, 0) + gap * Math.max(0, items.length - 1);
+    for (const wk of weeks) {
+      height += headH + wk.items.reduce((sum, it) => sum + it.h + labelH, 0) + gap * Math.max(0, wk.items.length - 1);
+    }
+    height += weekGap * Math.max(0, weeks.length - 1);
     height = Math.ceil(height + 120 * k);
 
     const c = document.createElement('canvas');
@@ -349,17 +430,24 @@ export class Album {
     const ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#2a2530';
     text('album', titleFont, ink, mid, y);
     y += titleH + 28 * k;
-    items.forEach((it, i) => {
-      // odd ones lean left, even ones right, as in the stream
-      const cx = mid + (i % 2 ? 1 : -1) * 0.08 * Math.max(it.w, it.lw);
-      const art = document.createElement('canvas');
-      art.width = it.w / EXPORT_PX;
-      art.height = it.h / EXPORT_PX;
-      art.getContext('2d').putImageData(imageOf(it.entry), 0, 0);
-      ctx.drawImage(art, Math.round(cx - it.w / 2), Math.round(y), it.w, it.h);
-      y += it.h + 10 * k;
-      text(it.label, labelFont, '#6f6a76', cx, y);
-      y += 20 * k * 1.4 + gap;
+    weeks.forEach((wk, n) => {
+      if (n) y += weekGap - gap;
+      text(wk.label, labelFont, '#6f6a76', mid, y);
+      y += 20 * k * 1.4;
+      if (wk.prompt) text(wk.prompt, promptFont, ink, mid, y);
+      y += 26 * k * 1.4 + 30 * k;
+      wk.items.forEach((it, i) => {
+        // odd ones lean left, even ones right, as in the stream
+        const cx = mid + (i % 2 ? 1 : -1) * 0.08 * Math.max(it.w, it.lw);
+        const art = document.createElement('canvas');
+        art.width = it.w / EXPORT_PX;
+        art.height = it.h / EXPORT_PX;
+        art.getContext('2d').putImageData(imageOf(it.entry), 0, 0);
+        ctx.drawImage(art, Math.round(cx - it.w / 2), Math.round(y), it.w, it.h);
+        y += it.h + 10 * k;
+        text(it.label, labelFont, '#6f6a76', cx, y);
+        y += 20 * k * 1.4 + gap;
+      });
     });
 
     return new Promise((resolve, reject) =>

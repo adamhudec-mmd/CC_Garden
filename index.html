@@ -52,8 +52,8 @@
   <canvas id="garden" aria-label="the garden"></canvas>
 
   <nav class="dock">
-    <!-- the flower of the day (js/themes.js): pressing it starts drawing one -->
-    <button id="prompt" class="word prompt garden-prompt unplaced" type="button"><span class="prompt-label">today, draw</span> <span class="prompt-text"></span></button>
+    <!-- the flower of the week (js/themes.js): pressing it starts drawing one -->
+    <button id="prompt" class="word prompt garden-prompt unplaced" type="button"><span class="prompt-label">this week, draw</span> <span class="prompt-text"></span></button>
     <button id="album-open" class="word icon" type="button" aria-label="open the album"><i class="glyph"></i></button>
     <button id="draw" class="word icon" type="button" aria-label="draw a flower"><i class="glyph"></i></button>
   </nav>
@@ -69,7 +69,7 @@
 
   <div id="studio" hidden>
     <div class="studio-inner">
-      <p class="prompt studio-prompt"><span class="prompt-label">today’s flower:</span> <span class="prompt-text"></span></p>
+      <p class="prompt studio-prompt"><span class="prompt-label">this week’s flower:</span> <span class="prompt-text"></span></p>
       <div class="sheet">
         <canvas id="paper" width="144" height="144"></canvas>
       </div>
@@ -92,7 +92,6 @@
   <section id="album" hidden aria-label="album of kept flowers">
     <div class="stream">
       <h2 class="stream-title">album</h2>
-      <p class="album-empty">nothing kept yet<small>open a flower in the garden and keep it</small></p>
       <ol class="kept"></ol>
     </div>
 
