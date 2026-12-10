@@ -6,7 +6,7 @@
   <title>Grain Garden</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Playpen+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Playpen+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -39,6 +39,17 @@
          every letter's core is kept whole, only its edge is a little speckled. -->
     <filter id="spray-note" x="-15%" y="-30%" width="130%" height="160%" color-interpolation-filters="sRGB">
       <feMorphology in="SourceGraphic" operator="dilate" radius="0.6" result="fat"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="0.7" result="soft"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="1" seed="7" result="noise"/>
+      <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="grain"/>
+      <feComposite in="soft" in2="grain" operator="arithmetic" k1="0" k2="1" k3="-1.5" k4="1.1" result="raw"/>
+      <feComponentTransfer in="raw" result="mask"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>
+      <feComposite in="fat" in2="mask" operator="in" result="ink"/>
+      <feComponentTransfer in="ink"><feFuncA type="discrete" tableValues="0 1 1 1 1 1 1 1"/></feComponentTransfer>
+    </filter>
+    <!-- the same, hardly thickening the letters: for the flower of the day, so it reads regular -->
+    <filter id="spray-light" x="-15%" y="-30%" width="130%" height="160%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceGraphic" operator="dilate" radius="0.15" result="fat"/>
       <feGaussianBlur in="SourceAlpha" stdDeviation="0.7" result="soft"/>
       <feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="1" seed="7" result="noise"/>
       <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0" result="grain"/>

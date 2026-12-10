@@ -192,15 +192,15 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
    about as long as each other. In the garden it bobs gently: in the middle
    while the garden's empty, next to the pencil once there are flowers
    (js/main.js decides, and hides it until it knows). Over the sheet while
-   drawing. */
-.prompt { font-family: var(--hand); font-weight: 400; color: var(--ink); text-wrap: balance; }
-.prompt-label { color: var(--ink-soft); }
+   drawing. Written light, with a spray that hardly thickens it, so it reads
+   regular, all of it alike. */
+.prompt { font-family: var(--hand); font-weight: 300; color: var(--ink); text-wrap: balance; }
 .dock .garden-prompt {
   max-width: min(360px, calc(100vw - 200px));
   font-size: 20px;
   line-height: 1.2;
   text-align: right;
-  filter: url(#spray-note);
+  filter: url(#spray-light);
   animation: prompt-bob 3.4s ease-in-out infinite;
   transition: transform 140ms ease, opacity 500ms ease;
 }
@@ -214,11 +214,17 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   font-size: 28px;
   text-align: center;
 }
+/* in the middle it only leans a little */
+.dock .garden-prompt.centred { animation-name: prompt-bob-small; }
 .dock .garden-prompt.unplaced { opacity: 0; }
 .garden-prompt:hover { animation-play-state: paused; }
 @keyframes prompt-bob {
   0%, 100% { translate: 0 0; rotate: -2deg; }
   50% { translate: 0 -3px; rotate: -0.5deg; }
+}
+@keyframes prompt-bob-small {
+  0%, 100% { translate: 0 0; rotate: -0.6deg; }
+  50% { translate: 0 -2px; rotate: -0.1deg; }
 }
 .studio-prompt {
   width: var(--sheet);
@@ -226,7 +232,7 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   font-size: 23px;
   line-height: 1.2;
   text-align: center;
-  filter: url(#spray-note);
+  filter: url(#spray-light);
   rotate: -1.2deg;
 }
 @media (max-width: 520px) {
