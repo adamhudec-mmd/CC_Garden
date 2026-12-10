@@ -192,15 +192,15 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
    about as long as each other. In the garden it bobs gently: in the middle
    while the garden's empty, next to the pencil once there are flowers
    (js/main.js decides, and hides it until it knows). Over the sheet while
-   drawing. Written light, with a spray that hardly thickens it, so it reads
-   regular, all of it alike. */
+   drawing. Sprayed like the note, written light so the spray doesn't make it
+   heavy, all of it alike. */
 .prompt { font-family: var(--hand); font-weight: 300; color: var(--ink); text-wrap: balance; }
 .dock .garden-prompt {
   max-width: min(360px, calc(100vw - 200px));
   font-size: 20px;
   line-height: 1.2;
   text-align: right;
-  filter: url(#spray-light);
+  filter: url(#spray-note);
   animation: prompt-bob 3.4s ease-in-out infinite;
   transition: transform 140ms ease, opacity 500ms ease;
 }
@@ -232,7 +232,7 @@ body:has(#album:not([hidden])) .dock { visibility: hidden; }
   font-size: 23px;
   line-height: 1.2;
   text-align: center;
-  filter: url(#spray-light);
+  filter: url(#spray-note);
   rotate: -1.2deg;
 }
 @media (max-width: 520px) {
