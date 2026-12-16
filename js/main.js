@@ -13,7 +13,7 @@ import { TreePlace, GatePlace } from './places.js';
 import { seedFlowers } from './seed.js';
 import { currentTheme, exampleFlowers, themeOn } from './themes.js';
 import { printFlower } from './printer.js';
-import { settings, onSettings, lifespanMs, update, DEFAULTS } from './settings.js';
+import { settings, onSettings, lifespanMs, update, DEFAULTS, WITHERING, sharedOf, checkShared } from './settings.js';
 import * as store from './store.js';
 import { connect } from './shared.js';
 
@@ -145,7 +145,6 @@ function fromRoom(records) {
 
 // The withering settings are the room's, so a flower withers on the same
 // clock for everyone.
-const WITHERING = ['lifespanMin', 'fastAt', 'fastMs', 'stemMs'];
 const witheringOf = (s) => Object.fromEntries(WITHERING.map((k) => [k, s[k]]));
 let fromTheRoom = false; // a settings change that came from the room, not from here
 
@@ -161,6 +160,37 @@ function witheringFromRoom(values) {
   }
 }
 
+// The rest of dev mode's settings are everyone's too, as last saved for
+// everyone from the dev panel (until then, each browser has its own).
+let savedLook = null; // the shared settings as last saved, as text (null: never)
+
+function lookFromRoom(values) {
+  const patch = checkShared(values);
+  if (!Object.keys(patch).length) return;
+  const text = JSON.stringify(patch);
+  if (text === savedLook) return; // (our own save, coming back)
+  fromTheRoom = true;
+  try {
+    update(patch);
+  } finally {
+    fromTheRoom = false;
+  }
+  savedLook = JSON.stringify(checkShared(sharedOf(settings)));
+  if (!dev.el.hidden) dev.render();
+}
+
+// From the dev panel: everyone gets these settings, now and from now on.
+function saveForEveryone() {
+  if (mode !== 'shared') return false;
+  const look = sharedOf(settings);
+  savedLook = JSON.stringify(checkShared(look));
+  room.look.set(look);
+  return true;
+}
+
+// Is the garden shared, and are these settings what everyone has?
+const lookState = () => ({ shared: mode === 'shared', saved: savedLook != null && savedLook === JSON.stringify(checkShared(sharedOf(settings))) });
+
 async function joinRoom() {
   try {
     room = await connect();
@@ -173,6 +203,7 @@ async function joinRoom() {
   const w = room.withering.get();
   if (WITHERING.some((k) => !Number.isFinite(w[k]))) room.withering.set(witheringOf(DEFAULTS));
   witheringFromRoom(room.withering.get());
+  lookFromRoom(room.look.get());
 
   mode = 'shared';
   // a brand-new room gets a few flowers, so the first visitor isn't alone
@@ -185,6 +216,8 @@ async function joinRoom() {
   listening = true;
   room.flowers.onChange(fromRoom);
   room.withering.onChange(witheringFromRoom);
+  room.look.onChange(lookFromRoom);
+  dev.syncSave(); // (the dev panel can save for everyone now)
   // the album is everyone's too
   album.useRoom(room.album);
   // and the count of clumps of flowers, which decides what turns up in each
@@ -353,7 +386,9 @@ onSettings(() => {
 });
 
 applyLook();
-new DevPanel({
+const dev = new DevPanel({
+  saveForEveryone,
+  lookState,
   exportAlbum: () => album.downloadPng(),
   clearGarden,
   clearAlbum: () => album.clear(),

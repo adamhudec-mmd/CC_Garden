@@ -106,6 +106,7 @@ export async function connect() {
   return {
     flowers: keyed(playhtml.createPageData('flowers-v1', {})),
     withering: values(playhtml.createPageData('withering-v1', {})),
+    look: values(playhtml.createPageData('settings-v1', {})), // the rest of dev mode's settings, as last saved for everyone
     meta: values(playhtml.createPageData('garden-v1', { seeded: false })),
     album: keyed(playhtml.createPageData('album-v1', {})), // everyone's kept flowers (js/album.js)
     clumps: keyed(playhtml.createPageData('clumps-v2', {})), // which things each clump of flowers has (js/meadow.js)

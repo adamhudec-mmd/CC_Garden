@@ -1,4 +1,8 @@
-// Everything adjustable from dev mode. Stored in this browser's localStorage.
+// Everything adjustable from dev mode. Stored in this browser's localStorage,
+// and, in the shared garden, the room's (js/main.js): the withering as soon as
+// it's changed, so every flower withers on one clock, and the rest once it's
+// saved for everyone from the dev panel. Only the printer's switches stay
+// with the browser they're set in.
 
 import { toNeon, DEFAULT_DETAIL, DETAIL } from './config.js';
 
@@ -138,6 +142,29 @@ export function update(patch) {
 }
 
 export const reset = () => update(clone(DEFAULTS));
+
+// The withering: the room's, the moment it's changed anywhere (js/main.js).
+export const WITHERING = ['lifespanMin', 'fastAt', 'fastMs', 'stemMs'];
+// What stays with this browser (only the computer the printer's plugged into prints).
+const OWN = new Set(['version', 'print', 'printEveryone', ...WITHERING]);
+const SHARED = Object.keys(DEFAULTS).filter((k) => !OWN.has(k));
+
+// The settings everyone gets once they're saved for everyone.
+export const sharedOf = (s) => Object.fromEntries(SHARED.map((k) => [k, clone(s[k])]));
+
+// Shared settings as the room has them, checked: only what dev mode knows,
+// each of the kind it should be (anyone can write to the room).
+export function checkShared(values) {
+  const out = {};
+  for (const k of SHARED) {
+    const v = values?.[k];
+    const d = DEFAULTS[k];
+    if (v == null || Array.isArray(v) !== Array.isArray(d) || typeof v !== typeof d) continue;
+    if (typeof v === 'number' && !Number.isFinite(v)) continue;
+    out[k] = d && typeof d === 'object' && !Array.isArray(d) ? { ...d, ...v } : v;
+  }
+  return out;
+}
 export const onSettings = (fn) => listeners.add(fn);
 export const lifespanMs = () => Math.max(0.05, settings.lifespanMin) * 60 * 1000;
 

@@ -371,12 +371,16 @@ export class Garden {
         if (!place) return;
         this.hotPlace = null;
         c.classList.remove('over-flower');
+        this.#swallowClick(e);
         place.go();
         return;
       }
       if (!moved) {
         // a flower whose stem has begun to go is past saving
-        if (e.type === 'pointerup' && f.canTend(Date.now())) this.onTend(f);
+        if (e.type === 'pointerup' && f.canTend(Date.now())) {
+          this.#swallowClick(e);
+          this.onTend(f);
+        }
         return;
       }
       this.dragging = null;
@@ -409,6 +413,25 @@ export class Garden {
       },
       { passive: false },
     );
+  }
+
+  // A tap on a touch screen ends in a click, sent after it to whatever is
+  // under the finger by then: once the tap has opened the sheet over the
+  // garden (or gone somewhere), that would be the sheet's own leave or plant.
+  // That one click is let go.
+  #swallowClick(e) {
+    if (e.pointerType === 'mouse') return;
+    const { clientX: x, clientY: y } = e;
+    const until = performance.now() + 600;
+    const eat = (ev) => {
+      if (performance.now() > until) return window.removeEventListener('click', eat, true);
+      if (Math.hypot(ev.clientX - x, ev.clientY - y) > 30) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.removeEventListener('click', eat, true);
+    };
+    window.addEventListener('click', eat, true);
+    setTimeout(() => window.removeEventListener('click', eat, true), 700);
   }
 
   // The garden scrolled under a flower someone's carrying: it stays in their hand.

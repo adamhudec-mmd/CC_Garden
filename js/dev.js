@@ -1,6 +1,6 @@
 // Dev mode: a settings panel. Open with ?dev in the address, or Shift+D.
 
-import { settings, update, reset, sprayFringe, sprayRangeOf } from './settings.js';
+import { settings, update, reset, onSettings, sprayFringe, sprayRangeOf } from './settings.js';
 import { sprayStamp, sprayLine, bufferToImage } from './brush.js';
 import { toRgbTable, ART, DETAIL, DETAILS, BASE } from './config.js';
 import { BRIDGE, bridgeReady } from './printer.js';
@@ -149,7 +149,11 @@ function strokePreview(colors) {
 }
 
 export class DevPanel {
-  constructor({ exportAlbum, clearGarden, clearAlbum, simulate, unsimulate, simulatedCount = () => 0 } = {}) {
+  constructor({ saveForEveryone = () => false, lookState = () => ({ shared: false, saved: false }), exportAlbum, clearGarden, clearAlbum, simulate, unsimulate, simulatedCount = () => 0 } = {}) {
+    this.saveForEveryone = saveForEveryone;
+    this.lookState = lookState;
+    // whether what's set here is what everyone has: said by the save button
+    onSettings(() => this.syncSave());
     this.simulate = simulate;
     this.unsimulate = unsimulate;
     this.simulatedCount = simulatedCount;
@@ -177,6 +181,20 @@ export class DevPanel {
       this.toggleBtn.hidden = false;
       this.toggle(true);
     }
+  }
+
+  // The save button and its note, for what's set here now (and whether the
+  // shared garden is there to save it to).
+  syncSave() {
+    if (!this.saveBtn) return;
+    const { shared, saved } = this.lookState();
+    this.saveBtn.disabled = !shared || saved;
+    this.saveBtn.textContent = saved ? 'saved for everyone' : 'save for everyone';
+    this.saveNote.textContent = !shared
+      ? 'the shared garden is out of reach: what\u2019s set here is only here'
+      : saved
+        ? 'everyone has these settings'
+        : 'changes here are only here until they\u2019re saved (the withering is everyone\u2019s at once)';
   }
 
   toggle(open = this.el.hidden) {
@@ -475,6 +493,25 @@ export class DevPanel {
         { class: 'dev-head' },
         el('strong', { title: 'drag to move · double-click to put back' }, 'dev'),
         el('button', { type: 'button', class: 'dev-x', 'aria-label': 'close', onclick: () => this.toggle(false) }, '×'),
+      ),
+
+      // everyone in the shared garden gets what's set here, once it's saved
+      el(
+        'section',
+        { class: 'dev-everyone' },
+        (this.saveBtn = el(
+          'button',
+          {
+            type: 'button',
+            class: 'dev-save',
+            onclick: () => {
+              this.saveForEveryone();
+              this.syncSave();
+            },
+          },
+          'save for everyone',
+        )),
+        (this.saveNote = el('p', { class: 'dev-note' })),
       ),
 
       el(
@@ -820,5 +857,6 @@ export class DevPanel {
         ),
       ),
     );
+    this.syncSave();
   }
 }
