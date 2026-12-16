@@ -9,6 +9,9 @@
 // While the pointer's over a spot to rest on at the tree (js/hub.js), or a
 // flower or a field's mushroom, log or nest in the garden (js/meadow.js), the
 // bee flies to it and sits there (perch), until the pointer moves off it.
+// A finger has no cursor to replace, so on a touch screen the bee is on its
+// own: it wanders about the middle of the screen, never off it, and turns to
+// face the way the garden's being scrolled.
 
 import { settings, onSettings } from './settings.js';
 
@@ -18,6 +21,11 @@ const AWAY = '#paper';
 const TURN_SPEED = 90; // px/s sideways before it turns to face the way it's going
 const PERK_S = 0.08; // how quickly it grows over something pressable (s)
 const LAND_S = 0.2; // how long it takes to fly to a spot and land on it (s)
+const WANDER_S = 0.45; // touch: how softly it follows its wandering path (s)
+const WANDER_SPEED = 1; // touch: how quickly it goes round that path (1: a loop takes ~20 s)
+const BOB = 5; // touch: how far it bobs up and down as it flies (px)
+const FACE_SCROLL_MS = 700; // touch: after a scroll, it keeps facing that way this long
+const TILT = 0.0006; // touch: how much it leans into climbs and dips (rad per px/s)
 
 // A critically damped spring (the usual "smooth damp"): eases in and out with
 // no overshoot, at any frame rate. Returns [position, velocity].
@@ -54,6 +62,13 @@ export class Bee {
     this.perch = null; // where it's sitting, {x, y}, while it rests on something
     this.rest = null; // and what that is called, for other people's gardens (js/bees.js)
     this.last = 0; // time of the last frame
+    this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // touch: the bee's on its own (see the top)
+    this.touch = matchMedia('(hover: none)').matches;
+    // touch: where on its wandering path it starts, so no two bees fly in step
+    this.seed = Array.from({ length: 4 }, () => Math.random() * Math.PI * 2);
+    this.scrollFacing = 0; // touch: the way the garden's being scrolled, lately
+    this.scrollUntil = 0;
 
     window.addEventListener('pointermove', (e) => this.move(e), { passive: true });
     window.addEventListener('pointerdown', (e) => this.move(e), { passive: true });
@@ -72,8 +87,8 @@ export class Bee {
   }
 
   move(e) {
-    // a finger has no cursor to replace
-    if (e.pointerType === 'touch') return this.hide();
+    if (e.pointerType === 'touch') return void (this.touch = true); // it carries on wandering
+    this.touch = false; // a mouse after all
     this.target = e.target;
     this.exit = null;
     // every position the mouse reported since the last event, for a finer trail
@@ -90,6 +105,27 @@ export class Bee {
     this.pointer = p;
     const last = this.trail[this.trail.length - 1];
     if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 0.5) this.trail.push(p);
+  }
+
+  // touch: a smooth path round the middle of the screen. Two slow waves on
+  // each axis, at speeds that never line up, so it loops and swoops and never
+  // quite repeats, with no sudden turns.
+  wanderSpot(now) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const t = (now / 1000) * WANDER_SPEED;
+    const [a, b, c, d] = this.seed;
+    const u = 0.62 * Math.sin(t * 0.29 + a) + 0.38 * Math.sin(t * 0.67 + b);
+    const v = 0.6 * Math.sin(t * 0.41 + c) + 0.4 * Math.sin(t * 0.83 + d);
+    return { x: w * (0.5 + 0.25 * u), y: h * (0.475 + 0.175 * v) };
+  }
+
+  // The garden scrolled (by > 0: on to the right). On a touch screen the bee
+  // turns to face the way you're going, for as long as you keep going.
+  scrolled(by) {
+    if (!this.touch || !by) return;
+    this.scrollFacing = Math.sign(by);
+    this.scrollUntil = performance.now() + FACE_SCROLL_MS;
   }
 
   hide() {
@@ -161,6 +197,7 @@ export class Bee {
     requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, Math.max(0.001, (now - (this.last || now)) / 1000 || 1 / 60));
     this.last = now;
+    if (this.touch) return this.touchFrame(now, dt);
     if (!this.pointer) return;
 
     const away = !!this.target?.closest?.(AWAY);
@@ -200,5 +237,39 @@ export class Bee {
 
     this.el.style.transform =
       `translate(${this.at.x}px, ${this.at.y}px) translate(-50%, -50%) scale(${this.facing * this.perk}, ${this.perk})`;
+  }
+
+  // touch: wandering about the middle of the screen. It stays out of the way
+  // of the drawing sheet (the crosshair shows where paint lands there).
+  touchFrame(now, dt) {
+    const away = document.getElementById('studio')?.hidden === false;
+    this.el.classList.toggle('shown', !away);
+    if (away) return;
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (!this.at) {
+      this.at = { x: w / 2, y: h / 2 };
+      this.vel = { x: 0, y: 0 };
+    }
+    // the screen may have turned or shrunk under it
+    this.at = { x: Math.min(w, Math.max(0, this.at.x)), y: Math.min(h, Math.max(0, this.at.y)) };
+    // pointer and trail stay empty, so a mouse arriving later starts fresh
+    this.pointer = null;
+
+    const spot = this.wanderSpot(now);
+    const [x, vx] = smoothDamp(this.at.x, spot.x, this.vel.x, WANDER_S, dt);
+    const [y, vy] = smoothDamp(this.at.y, spot.y, this.vel.y, WANDER_S, dt);
+    this.at = { x, y };
+    this.vel = { x: vx, y: vy };
+    if (now < this.scrollUntil) this.facing = this.scrollFacing;
+    else if (Math.abs(this.vel.x) > TURN_SPEED * 0.3) this.facing = Math.sign(this.vel.x);
+    this.perk = 1;
+
+    // it bobs as it flies, and leans into its climbs and dips
+    const bob = this.still ? 0 : Math.sin(now / 300) * BOB + Math.sin(now / 137) * BOB * 0.25;
+    const tilt = Math.max(-0.3, Math.min(0.3, this.vel.y * TILT)) * this.facing;
+    this.el.style.transform =
+      `translate(${x}px, ${y + bob}px) translate(-50%, -50%) rotate(${tilt}rad) scale(${this.facing}, 1)`;
   }
 }

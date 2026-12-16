@@ -12,22 +12,23 @@
   {
     "imports": {
       "./js/album.js": "./js/album.js?v=11bfed323b",
-      "./js/bee.js": "./js/bee.js?v=5074ab1d11",
-      "./js/bees.js": "./js/bees.js?v=b6c195489a",
+      "./js/bee.js": "./js/bee.js?v=d9c30f0376",
+      "./js/bees.js": "./js/bees.js?v=2cfb41995d",
       "./js/brush.js": "./js/brush.js?v=47e43ddd2f",
-      "./js/config.js": "./js/config.js?v=03b9b58cdf",
+      "./js/config.js": "./js/config.js?v=d7e0915231",
       "./js/deco.js": "./js/deco.js?v=3d68aba412",
       "./js/dev.js": "./js/dev.js?v=fdc45fbe0f",
       "./js/flower.js": "./js/flower.js?v=37424a79b1",
-      "./js/garden.js": "./js/garden.js?v=a8eaadc205",
+      "./js/garden.js": "./js/garden.js?v=c548381f7d",
       "./js/hand.js": "./js/hand.js?v=385f183d4f",
+      "./js/hint.js": "./js/hint.js?v=43552bc425",
       "./js/hub.js": "./js/hub.js?v=d8db705d20",
       "./js/intro.js": "./js/intro.js?v=3029ee3506",
-      "./js/main.js": "./js/main.js?v=88e9359435",
-      "./js/meadow.js": "./js/meadow.js?v=6d1b3d695a",
+      "./js/main.js": "./js/main.js?v=28289c4e83",
+      "./js/meadow.js": "./js/meadow.js?v=111105a214",
       "./js/noise.js": "./js/noise.js?v=1df01a7235",
       "./js/picture.js": "./js/picture.js?v=d84ded9bf5",
-      "./js/places.js": "./js/places.js?v=8831fb896b",
+      "./js/places.js": "./js/places.js?v=ef406ac7a9",
       "./js/printer.js": "./js/printer.js?v=18608f0f3b",
       "./js/scene.js": "./js/scene.js?v=08898c9cf1",
       "./js/seed.js": "./js/seed.js?v=c2c3bd3918",
@@ -42,7 +43,7 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=0265b75e3f">
+  <link rel="stylesheet" href="style.css?v=ca92fb3ce7">
 </head>
 <body>
   <!-- Sprays the edges of words, like the brush: the outline is softened, then
@@ -104,6 +105,12 @@
     <button type="button" id="to-gate" class="place" aria-label="back out through the gate"></button>
     <button type="button" id="to-tree" class="place" aria-label="go to the tree"></button>
   </nav>
+
+  <!-- the garden goes on to the right, on a narrow screen (js/hint.js) -->
+  <div id="scroll-hint" class="scroll-hint" hidden aria-hidden="true">
+    <span class="hint-word"></span>
+    <span class="hint-arrow"><img src="img/arrow@2x.png" alt="" draggable="false"></span>
+  </div>
 
   <div id="studio" hidden>
     <div class="studio-inner">
@@ -205,6 +212,6 @@
 
   <div class="grain" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=88e9359435"></script>
+  <script type="module" src="js/main.js?v=28289c4e83"></script>
 </body>
 </html>

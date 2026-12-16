@@ -30,7 +30,7 @@ export class OtherBees {
   // people: playhtml.people · bee: our own Bee · where(): the place we're in ·
   // garden: for the flower we're carrying and the ones others carry ·
   // seat(place, spot, key): where the bee with that key resting on that spot
-  // sits on our screen, or null if it hasn't got a seat
+  // sits on our screen (in the garden, in its own px), or null if it hasn't got a seat
   constructor(people, bee, where, garden, { seat = () => null } = {}) {
     this.people = people;
     this.bee = bee;
@@ -65,12 +65,29 @@ export class OtherBees {
     const msg = { p: place };
     // (a finger has no bee, but can still carry a flower)
     if (bee.at && bee.el.classList.contains('shown')) {
-      Object.assign(msg, { x: r(bee.at.x / window.innerWidth), y: r(bee.at.y / window.innerHeight), f: bee.facing });
+      const { x, y } = this.#share(place, bee.at);
+      Object.assign(msg, { x: r(x), y: r(y), f: bee.facing });
       if (bee.rest) Object.assign(msg, { r: bee.rest, rt: bee.restAt, rk: bee.restKey });
     }
     const d = this.garden.dragging;
     if (d && place === 'garden') msg.d = { id: d.id, nx: r(d.nx), ny: r(d.ny) };
     return 'x' in msg || msg.d ? msg : null;
+  }
+
+  // Screen px ↔ shares of the place: the gate and the tree are one screen,
+  // the garden is as wide as the garden (on a phone, wider than the screen,
+  // and scrolled).
+  #share(place, { x, y }) {
+    const g = this.garden;
+    if (place === 'garden') return { x: (x + g.view) / g.w, y: y / g.h };
+    return { x: x / window.innerWidth, y: y / window.innerHeight };
+  }
+
+  // (in the garden's own px, so a bee doesn't lag behind as the garden scrolls)
+  #px(place, { x, y }) {
+    const g = this.garden;
+    if (place === 'garden') return { x: x * g.w, y: y * g.h };
+    return { x: x * window.innerWidth, y: y * window.innerHeight };
   }
 
   #send(value, now = false) {
@@ -166,8 +183,7 @@ export class OtherBees {
     this.#send(this.#mine());
 
     const here = this.where();
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const scrolled = here === 'garden' ? this.garden.view : 0;
     for (const o of this.others.values()) {
       const show = !!o.target && MEETING.has(here) && o.place === here;
       o.el.classList.toggle('shown', show);
@@ -176,9 +192,10 @@ export class OtherBees {
         continue;
       }
       // resting on a spot: on its seat there on our tree, sitting on it rather
-      // than in it (one that hasn't got a seat flies where it is)
+      // than in it (one that hasn't got a seat flies where it is). In the
+      // garden's own px, so it doesn't lag as the garden scrolls.
       const seat = o.rest && this.seat(here, o.rest, o.restKey);
-      const spot = seat ? { x: seat.x, y: seat.y - settings.beeSize * 0.3 } : { x: o.target.x * w, y: o.target.y * h };
+      const spot = seat ? { x: seat.x, y: seat.y - settings.beeSize * 0.3 } : this.#px(here, o.target);
       if (!o.at) {
         o.at = spot;
         o.vel = { x: 0, y: 0 };
@@ -188,7 +205,8 @@ export class OtherBees {
         o.at = { x, y };
         o.vel = { x: vx, y: vy };
       }
-      o.el.style.transform = `translate(${o.at.x}px, ${o.at.y}px) translate(-50%, -50%) scale(${o.facing}, 1)`;
+      // over a part of the garden that's scrolled out of sight (on a phone), it's off screen
+      o.el.style.transform = `translate(${o.at.x - scrolled}px, ${o.at.y}px) translate(-50%, -50%) scale(${o.facing}, 1)`;
     }
   }
 }

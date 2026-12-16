@@ -628,8 +628,8 @@ export class Meadow {
     this.seating = by;
   }
 
-  // Where the bee with `key` resting on spot `id` sits, on screen, or null if
-  // it hasn't got a seat there (for js/bees.js).
+  // Where the bee with `key` resting on spot `id` sits, in the garden's px,
+  // or null if it hasn't got a seat there (for js/bees.js).
   seatOf(id, key) {
     const spot = this.spots.get(id);
     const i = this.seating.get(id)?.findIndex((b) => b.key === key) ?? -1;
@@ -702,11 +702,11 @@ export class Meadow {
 
     for (const p of this.#props()) p.spot.update(dt, (this.seating.get(p.id)?.length ?? 0) > 0, still);
 
-    // our bee, on its seat as that moves; a little above it, so it sits on
-    // the flower rather than in it
+    // our bee, on its seat as that moves (on screen, as the garden scrolls);
+    // a little above it, so it sits on the flower rather than in it
     if (this.resting) {
       const seat = this.seatOf(this.resting, this.key);
-      this.bee.perch = { x: seat.x, y: seat.y - settings.beeSize * 0.3 };
+      this.bee.perch = { x: seat.x - g.view, y: seat.y - settings.beeSize * 0.3 };
       Object.assign(this.bee, { rest: this.resting, restAt: this.restAt, restKey: this.key });
     }
   }
