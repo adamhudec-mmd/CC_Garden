@@ -286,6 +286,8 @@ export class DevPanel {
     const stemMs = el('output', { class: 'dev-value' }, secs(s.stemMs));
     const px = (v) => `${v} px`;
     const beeSize = el('output', { class: 'dev-value' }, px(s.beeSize));
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    const flowerSize = el('output', { class: 'dev-value' }, pct(s.flowerSize ?? 1));
     const beeOffset = el('output', { class: 'dev-value' }, px(s.beeOffset));
     const beeSmooth = el('output', { class: 'dev-value' }, s.beeSmooth ? `${s.beeSmooth.toFixed(2)} s` : 'off');
     // a slider row for one of the withering settings, showing its value in `out`
@@ -342,9 +344,6 @@ export class DevPanel {
       redrawStrokes();
     };
     const sprayAmount = el('output', { class: 'dev-value' }, `${(s.sprayAmount * 100).toFixed(1)}%`);
-    const albumColumns = el('output', { class: 'dev-value' }, String(s.albumColumns));
-    const albumGap = el('output', { class: 'dev-value' }, `${s.albumGap} px`);
-    const albumTitleSpace = el('output', { class: 'dev-value' }, `${s.albumTitleSpace} px`);
     // a slider for one value of the album words' spray
     const textSpray = (key, label, title, attrs, show) => {
       const out = el('output', { class: 'dev-value' }, show(s.textSpray[key]));
@@ -545,6 +544,16 @@ export class DevPanel {
       el(
         'section',
         {},
+        el('h3', {}, 'flowers in the garden'),
+        slider('size', 'how big the flowers stand in the garden, compared with their usual size', { min: 40, max: 200, step: 5 }, Math.round((s.flowerSize ?? 1) * 100), flowerSize, (v) => {
+          update({ flowerSize: v / 100 });
+          flowerSize.textContent = pct(v / 100);
+        }),
+      ),
+
+      el(
+        'section',
+        {},
         el('h3', {}, 'withering'),
         el(
           'label',
@@ -725,18 +734,40 @@ export class DevPanel {
         'section',
         {},
         el('h3', {}, 'album'),
-        slider('columns', 'how many columns the album lays its flowers out in', { min: 1, max: 6, step: 1 }, s.albumColumns, albumColumns, (v) => {
-          update({ albumColumns: v });
-          albumColumns.textContent = String(v);
-        }),
-        slider('gap', 'empty space above and below the album paper', { min: 0, max: 240, step: 1 }, s.albumGap, albumGap, (v) => {
-          update({ albumGap: v });
-          albumGap.textContent = `${v} px`;
-        }),
-        slider('title space', 'room on the paper above the word "album"', { min: 24, max: 240, step: 1 }, s.albumTitleSpace, albumTitleSpace, (v) => {
-          update({ albumTitleSpace: v });
-          albumTitleSpace.textContent = `${v} px`;
-        }),
+        el(
+          'div',
+          { class: 'dev-row dev-choices' },
+          el('span', { class: 'dev-label', title: 'how the book is laid out' }, 'layout'),
+          ...[
+            ['spread', 'spread', 'the flower on the left page, the garden\'s flowers on the right'],
+            ['card', 'card', 'one big page, the flower on a card floating by it'],
+            ['specimen', 'specimen', 'the flowers on top, the flower in a strip along the bottom'],
+          ].map(([value, label, title]) =>
+            el(
+              'label',
+              { class: 'dev-check', title },
+              el('input', {
+                type: 'radio',
+                name: 'albumLayout',
+                value,
+                checked: (s.albumLayout || 'spread') === value,
+                onchange: () => update({ albumLayout: value }),
+              }),
+              label,
+            ),
+          ),
+        ),
+        el(
+          'label',
+          { class: 'dev-check' },
+          el('input', {
+            type: 'checkbox',
+            checked: s.demoWeeks !== false,
+            onchange: (e) => update({ demoWeeks: e.target.checked }),
+          }),
+          'imaginary past weeks',
+        ),
+        el('p', { class: 'dev-note' }, 'three made-up weeks before this one, to show what the album\'s folders hold'),
         el('h3', {}, 'album words'),
         textSpray('thick', 'thickness', 'how much each letter is thickened before it is sprayed', { min: 0, max: 3, step: 0.1 }, (v) => `${v.toFixed(1)} px`),
         textSpray('soft', 'softness', 'how soft the letters\' edges are before the grain breaks them up', { min: 0.2, max: 2.5, step: 0.05 }, fixed(2)),
@@ -757,7 +788,7 @@ export class DevPanel {
                 .finally(() => (btn.disabled = false));
             },
           },
-          'export album as png',
+          'export picked flowers as png',
         ),
       ),
 
@@ -767,7 +798,7 @@ export class DevPanel {
         el('h3', {}, 'clear'),
         el('p', { class: 'dev-note' }, 'for everyone in the shared garden, and it can’t be undone'),
         sure('clear garden', 'every flower in the garden', this.clearGarden),
-        sure('clear album', 'every flower in the album', this.clearAlbum),
+        sure('clear picked', 'every flower ever picked into the album', this.clearAlbum),
       ),
 
       el(

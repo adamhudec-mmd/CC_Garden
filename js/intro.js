@@ -6,6 +6,12 @@
 // pointing in; pressing it makes the whole picture wither away the way a
 // flower does, and the garden shows through underneath. Going back out
 // through the little gate in the garden grows it all back again.
+//
+// On the fence just past the gap hangs a sign, like the board at the gate of
+// a community garden that you read before you go in (img/sign@2x.png, sprayed
+// by tools/make-hub.mjs). It swings on its nail now and then, to be noticed,
+// and hovered it swings harder; pressed, it's taken down off the fence and
+// opened out as a board to read: what this garden is, and its rules.
 
 import { artScale } from './config.js';
 import { loadPicture, runLeft, runRight } from './picture.js';
@@ -15,7 +21,7 @@ import { Scene } from './scene.js';
 // export; the PNGs have 2 × 2 finer pixels to each).
 const GAP = 138; // open space between the gate and the fence
 const GATE_LEAF = 120; // how much of the open gate must be on screen, left of the gap
-const FENCE_SHOWN = 90; // ...and how much fence right of it
+const FENCE_SHOWN = 140; // ...and how much fence right of it (the sign hangs there)
 const GROUND = 296; // where the fence posts end; the arrow stands here
 const DOOR = [40, GROUND + 18]; // top and bottom of the pressable gap
 
@@ -28,22 +34,38 @@ const FENCE_RUN = [201, 71]; // the fence, running off to the right
 
 const HOLD = 260; // after a tap, how long the arrow shows before it all goes
 
+// The sign: its nail goes in the fence's top rail (NAIL, in px of the fence's
+// picture), and in px of the sign's own picture (8 px of paper round it, as
+// tools/make-hub.mjs draws it), the nail and the face of the board.
+const NAIL = [80, 94];
+const SIGN = { nail: [78, 13] };
+const SWING = { kick: 0.13, nudge: 0.035, every: [6, 10] }; // how far it swings when wanted, and by itself, and how often
+
 export class Intro extends Scene {
   constructor(root, { onEnter }) {
     super(root);
     this.onEnter = onEnter;
     this.door = root.querySelector('.door');
+    this.signBtn = root.querySelector('.sign');
+    this.reader = root.querySelector('.reader');
+    this.sheet = this.reader.querySelector('.reader-sheet');
+    this.closeBtn = this.reader.querySelector('.reader-close');
     this.hovering = false;
     this.focused = false;
+    this.wanted = false; // the sign: hovered or focused
+    this.swing = { at: -Infinity, amp: 0 }; // its last push: when (s), how hard
+    this.nextNudge = 3;
+    this.reading = false;
     this.#bind();
     this.boot();
   }
 
   async loadPictures() {
-    [this.gateDrawing, this.fenceDrawing, this.arrow] = await Promise.all([
+    [this.gateDrawing, this.fenceDrawing, this.arrow, this.sign] = await Promise.all([
       loadPicture('img/gate@2x.png'),
       loadPicture('img/fence@2x.png'),
       loadPicture('img/arrow@2x.png'),
+      loadPicture('img/sign@2x.png'),
     ]);
   }
 
@@ -53,7 +75,7 @@ export class Intro extends Scene {
   }
 
   get pieces() {
-    return [this.left, this.right, this.arrow];
+    return [this.left, this.right, this.arrow, this.sign];
   }
 
   // the arrow is showing in the gap
@@ -73,11 +95,41 @@ export class Intro extends Scene {
     door.addEventListener('click', () => {
       if (this.isHere) this.onEnter();
     });
+
+    // the sign: wanted, it swings; pressed, it opens
+    const sign = this.signBtn;
+    const want = (on) => {
+      if (on && !this.wanted) this.#push(SWING.kick);
+      this.wanted = on;
+    };
+    sign.addEventListener('pointerenter', (e) => e.pointerType !== 'touch' && want(true));
+    sign.addEventListener('pointerleave', () => want(false));
+    sign.addEventListener('focus', () => want(sign.matches(':focus-visible')));
+    sign.addEventListener('blur', () => want(false));
+    sign.addEventListener('click', () => this.read());
+
+    this.closeBtn.addEventListener('click', () => this.putBack());
+    // the board is a pop-up: pressing round it hangs the sign back up too
+    this.reader.addEventListener('click', (e) => {
+      if (e.target === this.reader) this.putBack();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (this.isHere && this.reading && e.key === 'Escape') this.putBack();
+    });
+  }
+
+  #push(amp) {
+    this.swing = { at: performance.now() / 1000, amp };
   }
 
   changed() {
     this.door.setAttribute('aria-disabled', String(!this.isHere));
-    if (this.state === 'away') this.hovering = this.focused = false;
+    // nothing to press while it's coming or going, or while the board is open
+    this.door.inert = this.signBtn.inert = !this.isHere || this.reading;
+    if (this.state === 'away') {
+      this.hovering = this.focused = this.wanted = false;
+      this.putBack({ now: true });
+    }
     // back out at the gate by keyboard: on the gap, ready to go in again
     if (this.isHere && this.focusOnArrival) {
       this.focusOnArrival = false;
@@ -94,6 +146,61 @@ export class Intro extends Scene {
   // away; otherwise let the arrow be seen for a moment first.
   hide(opts = {}) {
     super.hide({ hold: this.up ? 0 : HOLD, ...opts });
+  }
+
+  // ---------- the board ----------
+
+  // Take the sign down and open it out as a board.
+  read() {
+    if (!this.isHere || this.reading) return;
+    this.reading = true;
+    this.wanted = false;
+    this.changed();
+    this.reader.hidden = false;
+    this.root.classList.add('reading');
+    this.flight?.cancel();
+    this.flight = this.#fly(this.signBtn.getBoundingClientRect(), false);
+    this.closeBtn.focus({ preventScroll: true });
+  }
+
+  // Close it up and hang it back on the fence.
+  putBack({ now = false } = {}) {
+    if (!this.reading) return;
+    this.flight?.cancel();
+    const done = () => {
+      this.reading = false;
+      this.reader.hidden = true;
+      this.reader.classList.remove('closing');
+      this.root.classList.remove('reading');
+      this.flight = null;
+      this.changed();
+    };
+    if (now) return done();
+    this.flight = this.#fly(this.signBtn.getBoundingClientRect(), true);
+    const back = () => {
+      done();
+      this.#push(SWING.kick * 0.7); // hung back up, it swings a little
+      this.signBtn.focus({ preventScroll: true });
+    };
+    if (!this.flight) return back();
+    this.reader.classList.add('closing');
+    this.flight.onfinish = back;
+  }
+
+  // The board flies between the fence and the middle of the screen.
+  #fly(sign, back) {
+    if (this.still) return null;
+    const a = this.sheet.getBoundingClientRect();
+    const dx = sign.left + sign.width / 2 - (a.left + a.width / 2);
+    const dy = sign.top + sign.height / 2 - (a.top + a.height / 2);
+    const k = Math.max(0.05, sign.width / a.width);
+    const small = { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(-4deg)`, opacity: 0.6 };
+    const big = { transform: 'none', opacity: 1 };
+    return this.sheet.animate(back ? [big, small] : [small, big], {
+      duration: back ? 360 : 460,
+      easing: back ? 'cubic-bezier(.55,0,.75,.2)' : 'cubic-bezier(.2,.8,.2,1)',
+      fill: 'both',
+    });
   }
 
   // ---------- layout ----------
@@ -115,6 +222,20 @@ export class Intro extends Scene {
       top: `${this.at.top + DOOR[0] * s}px`,
       width: `${GAP * s + 8}px`,
       height: `${(DOOR[1] - DOOR[0]) * s}px`,
+    });
+
+    // the sign, on its nail in the fence's top rail, and its button over it,
+    // swinging from the nail with it
+    const nail = { x: Math.round(gap + (GAP + NAIL[0]) * s), y: Math.round(this.at.top + NAIL[1] * s) };
+    this.nail = nail;
+    const sign = this.sign;
+    const [nx, ny] = SIGN.nail;
+    Object.assign(this.signBtn.style, {
+      left: `${nail.x - nx * s}px`,
+      top: `${nail.y - ny * s}px`,
+      width: `${sign.w * s}px`,
+      height: `${sign.h * s}px`,
+      transformOrigin: `${nx * s}px ${ny * s}px`,
     });
     this.#runFence();
   }
@@ -151,6 +272,7 @@ export class Intro extends Scene {
     const put = (pic, x, y) => ctx.drawImage(pic.canvas, Math.round(x), Math.round(y), pic.w * s, pic.h * s);
     put(this.left, at.gap - this.left.w * s, at.top);
     put(this.right, at.gap + GAP * s, at.top);
+    this.#drawSign(ctx, t);
     if (!this.up) return;
 
     // the arrow stands in the middle of the gap like a sprout, swaying a little
@@ -159,6 +281,35 @@ export class Intro extends Scene {
     ctx.translate(Math.round(at.gap + (GAP * s) / 2), Math.round(at.top + GROUND * s));
     ctx.transform(1, 0, shear, 1, 0, 0);
     ctx.drawImage(arrow.canvas, Math.round((-arrow.w * s) / 2), Math.round(-arrow.h * s), arrow.w * s, arrow.h * s);
+    ctx.restore();
+  }
+
+  // The sign swings from its nail: pushed when it's wanted (and again while
+  // it is, as the swing dies down), and now and then a little by itself, so
+  // it catches the eye. While the board's open it's off the fence: it's the
+  // board.
+  #drawSign(ctx, t) {
+    const dt = this.lastT == null ? 0 : Math.min(0.1, Math.max(0, t - this.lastT));
+    this.lastT = t;
+    const { s, nail, sign } = this;
+    const since = t - this.swing.at;
+    if (this.isHere && !this.reading && !this.still) {
+      if (this.wanted && since > 2.2) this.#push(SWING.kick * 0.6);
+      this.nextNudge -= dt;
+      if (this.nextNudge <= 0) {
+        this.nextNudge = SWING.every[0] + Math.random() * (SWING.every[1] - SWING.every[0]);
+        if (!this.wanted && since > 3) this.#push(SWING.nudge);
+      }
+    }
+    const angle = this.still ? 0 : this.swing.amp * Math.exp(-since * 1.5) * Math.sin(since * 5.4);
+    this.signBtn.style.transform = `rotate(${angle.toFixed(4)}rad)`;
+    if (this.reading) return;
+
+    const [nx, ny] = SIGN.nail;
+    ctx.save();
+    ctx.translate(nail.x, nail.y);
+    ctx.rotate(angle);
+    ctx.drawImage(sign.canvas, Math.round(-nx * s), Math.round(-ny * s), sign.w * s, sign.h * s);
     ctx.restore();
   }
 }

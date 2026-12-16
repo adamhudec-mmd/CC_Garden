@@ -49,11 +49,14 @@
     </filter>
   </svg>
 
+  <!-- the flower of the week (js/themes.js): pressing it starts drawing one. It
+       sits behind the garden, so flowers and bees can stand in front of it; the
+       garden passes a press on to it wherever nothing covers it (js/garden.js) -->
+  <button id="prompt" class="word prompt garden-prompt unplaced" type="button"><span class="prompt-label">this week, draw</span> <span class="prompt-text"></span></button>
+
   <canvas id="garden" aria-label="the garden"></canvas>
 
   <nav class="dock">
-    <!-- the flower of the week (js/themes.js): pressing it starts drawing one -->
-    <button id="prompt" class="word prompt garden-prompt unplaced" type="button"><span class="prompt-label">this week, draw</span> <span class="prompt-text"></span></button>
     <button id="album-open" class="word icon" type="button" aria-label="open the album"><i class="glyph"></i></button>
     <button id="draw" class="word icon" type="button" aria-label="draw a flower"><i class="glyph"></i></button>
   </nav>
@@ -82,53 +85,84 @@
           <button type="button" data-tool="clear" class="word tool">clear</button>
         </div>
         <div class="act-end">
-          <button type="button" id="keep" class="word icon" aria-label="keep in the album" hidden><i class="glyph"></i></button>
           <button type="button" id="plant" class="word icon" aria-label="plant"><i class="glyph"></i></button>
         </div>
       </div>
     </div>
   </div>
 
-  <section id="album" hidden aria-label="album of kept flowers">
-    <div class="stream">
-      <h2 class="stream-title">album</h2>
-      <ol class="kept"></ol>
+  <!-- the album (js/album.js): a book of every flower in the garden, its
+       pages sprayed like the sheet. js/album.js puts the parts on the pages
+       as the layout wants them; the tabs at its side turn to this week or to
+       the weeks before -->
+  <section id="album" hidden aria-label="the album: every flower in the garden">
+    <div class="book">
+      <div class="page page-a">
+        <div class="page-frame" aria-hidden="true"></div>
+        <h2 class="page-title">album</h2>
+        <div class="page-body"></div>
+      </div>
+      <div class="spine" aria-hidden="true"></div>
+      <div class="page page-b">
+        <div class="page-frame" aria-hidden="true"></div>
+        <h2 class="page-title"></h2>
+        <div class="page-body"></div>
+      </div>
+      <div class="tabs">
+        <button type="button" class="tab" id="album-week" aria-pressed="true" aria-label="this week’s flowers"><span class="tab-paper" aria-hidden="true"></span><i class="glyph"></i></button>
+        <button type="button" class="tab" id="album-past" aria-pressed="false" aria-label="the weeks before"><span class="tab-paper" aria-hidden="true"></span><i class="glyph"></i></button>
+      </div>
     </div>
 
     <div class="album-actions">
       <button type="button" id="album-close" class="word icon" aria-label="leave"><i class="glyph"></i></button>
+      <button type="button" id="album-dig" class="word icon" aria-label="dig up a flower: press one in the album first" disabled><i class="glyph"></i></button>
     </div>
   </section>
 
-  <!-- the way in: the gate covers the garden until someone walks through the gap -->
+  <!-- the way in: the gate covers the garden until someone walks through the gap;
+       a sign on the fence by it says what the garden is and its rules -->
   <div id="intro" class="scene">
     <canvas aria-hidden="true"></canvas>
     <button type="button" class="door" aria-label="enter the garden"></button>
-  </div>
 
-  <!-- the tree at the back of the garden, a place of its own (js/tree.js): the
-       swing, and the note on it that says what all this is -->
-  <div id="tree" class="scene" hidden>
-    <canvas aria-hidden="true"></canvas>
-    <div class="tree-ui">
-      <button type="button" class="note-btn" aria-label="read the note on the swing"></button>
-      <button type="button" class="way" aria-label="back to the garden"></button>
-    </div>
+    <!-- the sign hung on the fence by the gap (js/intro.js): what this garden is
+         and its rules, like the board at the gate of a community garden.
+         Pressing it takes it down to read -->
+    <button type="button" class="sign" aria-label="read the sign by the gate: the garden and its rules"></button>
 
-    <section class="reader" hidden role="dialog" aria-modal="true" aria-labelledby="note-title">
+    <section class="reader" hidden role="dialog" aria-modal="true" aria-labelledby="board-title">
       <div class="reader-inner">
         <article class="reader-sheet">
-          <h2 id="note-title">hello, gardeners</h2>
+          <h2 id="board-title">hello, gardeners</h2>
           <div class="reader-body">
-            <p>this is your space to share with others. nothing here lasts. plant flowers. tend to them. take care of each other. be whimsical and build the flower album. everything we need is already here. <span class="scribble-room"></span></p>
-            <span class="scribbles" aria-hidden="true"><img class="scribble-sun" src="img/sun1.png" alt=""><img class="scribble-stars" src="img/stars1.png" alt=""></span>
+            <p>this is your space to share with others. nothing here lasts. plant flowers. tend to them. take care of each other. be whimsical and build the flower album. everything we need is already here.</p>
           </div>
+          <h3>garden rules</h3>
+          <ol class="rules">
+            <li>draw a&nbsp;flower and plant&nbsp;it. one&nbsp;at&nbsp;a&nbsp;time, so there's room for everyone's.</li>
+            <li>flowers wither within minutes. tend any one you find, yours or not: open it, draw into what's left, and it starts over.</li>
+            <li>the album shows every flower here, how long it's lived and who redrew it. dig one up with the shovel only if you must.</li>
+            <li>flowers like company. put five fresh ones close together and a&nbsp;little field comes up.</li>
+            <li>let your bee rest: three bees to&nbsp;a&nbsp;flower, two to the swing at the tree.</li>
+            <li>be kind to other people's flowers, and to their bees.</li>
+            <li>leave by the gate, and come back to see what grew.</li>
+          </ol>
           <p class="reader-sign reader-rule" aria-hidden="true">–––––</p>
           <p class="reader-sign reader-credits"><span>made in creative coding&nbsp;class</span> <span>at head – genève</span> <span>supervised by amaury&nbsp;hamon</span> <span>garden by adam&nbsp;hudec moritz&nbsp;könig</span></p>
         </article>
-        <button type="button" class="reader-close word icon" aria-label="put the note back"><i class="glyph"></i></button>
+        <button type="button" class="reader-close word icon" aria-label="hang the sign back up"><i class="glyph"></i></button>
       </div>
     </section>
+  </div>
+
+  <!-- the tree at the back of the garden, a place of its own (js/tree.js): the
+       swing for two bees, and more to rest on and play with round it -->
+  <div id="tree" class="scene" hidden>
+    <canvas aria-hidden="true"></canvas>
+    <div class="tree-ui">
+      <button type="button" class="way" aria-label="back to the garden"></button>
+    </div>
   </div>
 
   <aside id="dev" hidden aria-label="dev settings"></aside>

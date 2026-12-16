@@ -47,8 +47,24 @@ export function paintWithered(d, pixels, rgb, { field, grainA, grainB }, w, stem
 
 const newRev = () => Math.random().toString(36).slice(2, 10);
 
+// Dug up with the shovel (js/album.js), a flower withers away from wherever it
+// was to nothing in this long.
+export const DIG_MS = 1500;
+const BY_MAX = 40; // the most people a flower remembers redrawing it
+
+// The story a flower keeps of itself, checked: its first drawing ({ pixels,
+// colors }, or null if it's never been redrawn, or was before it kept one),
+// how often it's been redrawn and by whom (js/store.js's personId).
+function storyOf({ first, redraws, by }) {
+  return {
+    first: first && first.pixels instanceof Uint8Array && Array.isArray(first.colors) ? { pixels: first.pixels, colors: toNeon(first.colors) } : null,
+    redraws: Number.isInteger(redraws) && redraws > 0 ? redraws : 0,
+    by: Array.isArray(by) ? by.filter((p) => typeof p === 'string' && p.length <= 16).slice(-BY_MAX) : [],
+  };
+}
+
 export class Flower {
-  constructor({ id, rev, nx, ny, seed, tendedAt, bornAt, theme, pixels, colors }) {
+  constructor({ id, rev, nx, ny, seed, tendedAt, bornAt, theme, pixels, colors, first, redraws, by, dugAt }) {
     this.id = id || Math.random().toString(36).slice(2, 10);
     this.rev = rev || newRev();
     this.nx = nx;
@@ -64,6 +80,9 @@ export class Flower {
     // pixel value v is drawn in colors[v - 1]; each flower keeps its own
     this.colors = toNeon(colors && colors.length ? colors : LEGACY_PALETTE);
     this.pixels = pixels;
+    Object.assign(this, storyOf({ first, redraws, by }));
+    // when someone dug it up, if they have: it's withering away
+    this.dugAt = Number.isFinite(dugAt) ? dugAt : null;
     this.pausedAt = null;
     this.phase = Math.random() * Math.PI * 2;
 
@@ -147,6 +166,10 @@ export class Flower {
   // settings.fastMs. Only depends on time, so it picks up where it was after
   // a reload.
   bloomGoneAt(now) {
+    return this.#dug(now, this.#bloomGone(now), (t) => this.#bloomGone(t));
+  }
+
+  #bloomGone(now) {
     const age = this.#age(now);
     if (age <= 0) return 0;
     const { slow, fast } = this.#timing();
@@ -158,8 +181,20 @@ export class Flower {
   // How much of the stem is gone, 0..1: none of it while there are petals
   // left, then all of it in settings.stemMs once they are gone.
   stemGoneAt(now) {
+    return this.#dug(now, this.#stemGone(now), (t) => this.#stemGone(t));
+  }
+
+  #stemGone(now) {
     const age = this.#age(now) - lifespanMs();
     return Math.min(1, Math.max(0, age / Math.max(1, this.#timing().stem)));
+  }
+
+  // Dug up, it goes from how far gone it was then to nothing, in DIG_MS.
+  #dug(now, gone, at) {
+    if (this.dugAt == null) return gone;
+    const t = Math.min(1, Math.max(0, (now - this.dugAt) / DIG_MS));
+    const from = at(this.dugAt);
+    return Math.max(gone, from + (1 - from) * t);
   }
 
   #age(now) {
@@ -193,7 +228,7 @@ export class Flower {
   // Can it still be opened and redrawn? Not once its petals are gone and the
   // stem has begun to go.
   canTend(now) {
-    return this.bloomGoneAt(now) < 1;
+    return this.dugAt == null && this.bloomGoneAt(now) < 1;
   }
 
   isGone(now) {
@@ -208,6 +243,15 @@ export class Flower {
     this.bloomGone = bloom;
     this.stemGone = stem;
     [this.level, this.stemLevel, this.extLevel] = this.#levels(bloom, stem);
+    this.#paint();
+  }
+
+  // Paint it as it looks with `bloom` and `stem` (0..1) of it gone, whatever
+  // the time (the album's past weeks, js/weeks.js). The garden's next update
+  // paints it as it is now again.
+  paintGone(bloom, stem = 0) {
+    this.bloomGone = this.stemGone = -1;
+    [this.level, this.stemLevel, this.extLevel] = this.#levels(bloom, this.stemMask ? stem : 0);
     this.#paint();
   }
 
@@ -242,8 +286,13 @@ export class Flower {
     this.pausedAt = null;
   }
 
-  // Someone redrew it: new body, fresh life, new pattern of decay.
-  tend(pixels, colors, now) {
+  // Someone (`who`, js/store.js's personId) redrew it: new body, fresh life,
+  // new pattern of decay. The first time, it keeps the drawing it was planted
+  // as.
+  tend(pixels, colors, now, who = null) {
+    if (!this.first && !this.redraws) this.first = { pixels: this.pixels, colors: this.colors };
+    this.redraws++;
+    if (who) this.by = [...this.by.filter((p) => p !== who), who].slice(-BY_MAX);
     this.pixels = pixels;
     this.colors = colors;
     this.tendedAt = now;
@@ -254,7 +303,8 @@ export class Flower {
   }
 
   // Someone elsewhere redrew it: take their version as it is.
-  replace({ rev, pixels, colors, seed, tendedAt }) {
+  replace({ rev, pixels, colors, seed, tendedAt, first, redraws, by }) {
+    Object.assign(this, storyOf({ first, redraws, by }));
     this.rev = rev;
     this.pixels = pixels;
     this.colors = toNeon(colors.length ? colors : LEGACY_PALETTE);

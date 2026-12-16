@@ -1,16 +1,17 @@
-// The tree as a place to hang about, not only to read the note: somewhere to
-// leave your bee for a while, and things to fiddle with meanwhile.
+// The tree as a place to hang about: somewhere to leave your bee for a
+// while, and things to fiddle with meanwhile.
 //
 //   spots    a mushroom, tulips, a log and a sunflower on the ground round
-//            the tree, the branch the swing hangs from, and a nest on top of
-//            the tree. Stay on one a moment and your bee lands on it and rests
-//            there. Each has so many seats, one bee to a seat: when they're
-//            all taken, it's full, and your bee stays up. While any bee rests
-//            on it (yours or someone else's, js/bees.js), it plays: the
-//            mushroom bounces, the tulips dance, a sprout comes up out of the
-//            log, the sunflower sways, the swing swings higher (and a bee
-//            landing on the branch shakes a leaf off), the eggs in the nest
-//            wobble. Press one and it plays for a moment.
+//            the tree, the swing, and a nest on top of the tree. Stay on one
+//            a moment and your bee lands on it and rests there. Each has so
+//            many seats, one bee to a seat: when they're all taken, it's full,
+//            and your bee stays up. While any bee rests on it (yours or
+//            someone else's, js/bees.js), it plays: the mushroom bounces, the
+//            tulips dance, a sprout comes up out of the log, the sunflower
+//            sways, the eggs in the nest wobble. The swing seats two: one bee
+//            on it swings it, two swing it high, the bees going along with it
+//            (and a bee landing on it shakes a leaf off the tree). Press one
+//            and it plays for a moment.
 //   leaves   lying about on the ground, and now and then one comes off the
 //            tree and flutters down. Only the bee moves them: flying into
 //            one carries it along, and coming past one on the ground fast
@@ -32,18 +33,22 @@ const at = (x, y) => [x + PAD, y + PAD];
 
 // Each spot: where its foot stands, in px of the tree's picture (its ground is
 // row 393); and in px of its own picture, its foot and its seats, one bee to
-// each (so that's how many it holds). The branch is part of the tree's own
-// picture: a stretch of it (zone) with seats along the top, in px of the tree.
-const SPOTS = [
+// each (so that's how many it holds). The swing is js/tree.js's to draw.
+// (The mushroom, the log and the nest also turn up in fields in the garden,
+// js/meadow.js, which stands them wherever its flowers are.)
+export const SPOTS = [
   { id: 'mushroom', src: 'img/mushroom@2x.png', stand: [24, 393], foot: at(22, 39), seats: [at(13, 9), at(31, 9)], play: 'bounce' },
   { id: 'tulips', src: 'img/tulips@2x.png', stand: [112, 394], foot: at(25, 33), seats: [at(12, 9), at(25, 5), at(38, 10)], play: 'dance' },
   { id: 'log', src: 'img/log@2x.png', stand: [312, 395], foot: at(39, 29), seats: [at(15, 7), at(31, 5), at(47, 5)], sprout: at(58, 5), play: 'sprout' },
   { id: 'sunflower', src: 'img/sunflower@2x.png', stand: [362, 393], foot: at(24, 115), seats: [at(24, 18)], play: 'sway' },
   { id: 'nest', src: 'img/nest@2x.png', stand: [236, 28], foot: at(26, 24), seats: [at(9, 8), at(43, 8)], eggs: [at(21, 14), at(31, 14)], play: 'wobble' },
-  { id: 'branch', zone: [28, 212, 215, 252], seats: [[52, 233], [112, 233], [186, 236]], play: 'swing' },
+  // The swing: two bees sit on its seat, side by side (seats and the stretch
+  // to stay on, hitbox, are in px of the swing's own picture, which
+  // js/tree.js hangs from the branch). One bee sets it swinging; two, high.
+  { id: 'swing', hang: true, seats: [[46, 113], [80, 113]], hitbox: [8, 92, 120, 128], play: 'swing' },
 ];
-const SPROUT = { src: 'img/log-sprout@2x.png', foot: at(12, 27) };
-const EGG = { src: 'img/egg@2x.png', foot: at(5, 12) };
+export const SPROUT = { src: 'img/log-sprout@2x.png', foot: at(12, 27) };
+export const EGG = { src: 'img/egg@2x.png', foot: at(5, 12) };
 
 // Where leaves come off the tree, and the ground they land on, in px of the
 // tree's picture.
@@ -80,8 +85,8 @@ const ease = (from, to, k) => from + (to - from) * Math.min(1, k);
 
 // ---------- spots to rest on ----------
 
-class Spot {
-  // pic: its picture (none for the branch) · parts: { sprout, egg } pictures
+export class Spot {
+  // pic: its picture (none for the swing) · parts: { sprout, egg } pictures
   constructor(def, pic, parts) {
     Object.assign(this, def);
     this.pic = pic;
@@ -94,20 +99,20 @@ class Spot {
   layout(tree, s) {
     this.s = s;
     this.tree = tree;
-    if (this.zone) {
-      const [x0, y0, x1, y1] = this.zone;
-      this.rect = { x: tree.x + x0 * s, y: tree.y + y0 * s, w: (x1 - x0) * s, h: (y1 - y0) * s };
-      return;
-    }
-    this.F = { x: tree.x + this.stand[0] * s, y: tree.y + this.stand[1] * s };
-    const x = this.F.x - this.foot[0] * s;
-    const y = this.F.y - this.foot[1] * s;
-    this.rect = { x, y, w: this.pic.w * s, h: this.pic.h * s };
+    if (this.hang) return; // the swing: put where it's got to every frame (Hub.update)
+    this.placeAt({ x: tree.x + this.stand[0] * s, y: tree.y + this.stand[1] * s }, s);
+  }
+
+  // Stand it with its foot at F (on screen), s screen px to each of its px.
+  placeAt(F, s) {
+    this.s = s;
+    this.F = F;
+    this.rect = { x: F.x - this.foot[0] * s, y: F.y - this.foot[1] * s, w: this.pic.w * s, h: this.pic.h * s };
   }
 
   hit(px, py) {
     const r = this.rect;
-    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+    return !!r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
   }
 
   update(dt, busy, still) {
@@ -119,8 +124,7 @@ class Spot {
   }
 
   // How it's bent right now: a shear and a squash about its foot (the sprout
-  // and the eggs have their own say, in draw; the branch has the swing's, in
-  // js/tree.js).
+  // and the eggs have their own say, in draw; the swing swings in Hub.update).
   get pose() {
     const { amount: a, phase: p } = this;
     if (this.play === 'sway') return { shear: Math.sin(p * 2.6) * 0.13 * a + Math.sin(p * 0.9) * 0.012, sx: 1, sy: 1 };
@@ -136,7 +140,7 @@ class Spot {
   seatAt(i) {
     const { s } = this;
     const [x, y] = this.seats[i];
-    if (this.zone) return { x: this.tree.x + x * s, y: this.tree.y + y * s };
+    if (this.hang) return this.hung?.(x, y) ?? null; // (null before it's first hung)
     const { shear, sx, sy } = this.pose;
     const lx = (x - this.foot[0]) * s * sx;
     const ly = (y - this.foot[1]) * s * sy;
@@ -144,7 +148,7 @@ class Spot {
   }
 
   draw(ctx) {
-    if (this.zone) return; // the branch is drawn with the tree
+    if (this.hang) return; // the swing is drawn with the tree (js/tree.js)
     const { s, F, pic, amount: a, phase: p } = this;
     const pose = this.pose;
     ctx.save();
@@ -186,7 +190,10 @@ export class Hub {
     this.seating = new Map(); // spot id → the bees on it, in order (see #seat)
     // ours, to tell it from the others when two sit down at the same moment
     this.key = Math.random().toString(36).slice(2, 10);
-    this.branchSat = 0; // how many sat on the branch, last we looked
+    this.swingSat = 0; // how many sat on the swing, last we looked
+    this.swingClock = 0;
+    this.swingPush = 0; // how hard the bees on it swing it: 0 none … 2 two bees
+    this.sway = 0; // how far over it is right now (a shear, js/tree.js draws it so)
     this.held = null; // the cloud in hand: { body, id, dx, dy, samples }
     this.nextFall = rnd(...FALL_EVERY);
     this.fresh = true; // set everything out afresh at the next layout
@@ -430,9 +437,36 @@ export class Hub {
     return spot && i >= 0 ? spot.seatAt(i) : null;
   }
 
-  // How hard the swing's being pushed by bees on its branch, 0 … 1 (js/tree.js).
-  get swingPush() {
-    return this.byId?.get('branch').amount ?? 0;
+  // The swing hangs from `pivot` (on screen) by its knots, `knot` px down its
+  // picture (js/tree.js). Where a point of its picture is on screen right now,
+  // as it swings.
+  hangSwing(pivot, knot) {
+    this.swingHang = { pivot, knot };
+  }
+
+  #onSwing(x, y) {
+    const { pivot, knot } = this.swingHang;
+    const lx = x * this.s;
+    const ly = (y - knot) * this.s;
+    return { x: pivot.x + lx + this.sway * ly, y: pivot.y + ly };
+  }
+
+  // The swing goes gently to and fro by itself; with a bee on it, more; with
+  // two, high. Its seat and the bees on it go along.
+  #swing(dt, still) {
+    const spot = this.byId.get('swing');
+    const on = this.seating.get('swing')?.length ?? 0;
+    this.swingPush = ease(this.swingPush, on, dt * (on > this.swingPush ? 1.4 : 0.7));
+    this.swingClock += dt;
+    const t = this.swingClock;
+    this.sway = still ? 0 : Math.sin(t * 1.25) * (0.045 + 0.07 * this.swingPush) + Math.sin(t * 2.7) * 0.006;
+    if (!this.swingHang) return;
+    spot.hung = (x, y) => this.#onSwing(x, y);
+    const [x0, y0, x1, y1] = spot.hitbox;
+    const corners = [this.#onSwing(x0, y0), this.#onSwing(x1, y0), this.#onSwing(x0, y1), this.#onSwing(x1, y1)];
+    const xs = corners.map((c) => c.x);
+    const ys = corners.map((c) => c.y);
+    spot.rect = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   }
 
   // ---------- every frame ----------
@@ -441,6 +475,7 @@ export class Hub {
     if (this.fresh) this.#setOut();
     const { s, w, h } = this;
     const still = this.still();
+    this.#swing(dt, still);
 
     // the pointer's stayed on a spot a moment: our bee lands on it, if there's
     // a seat free (if not, it stays up till the pointer's tried somewhere else)
@@ -460,18 +495,18 @@ export class Hub {
 
     for (const spot of this.spots) spot.update(dt, this.seating.get(spot.id).length > 0, still);
 
-    // a bee landing on the branch shakes a leaf off the tree
-    const onBranch = this.seating.get('branch').length;
-    if (onBranch > this.branchSat && !still) {
+    // a bee landing on the swing shakes a leaf off the tree
+    const onSwing = this.seating.get('swing').length;
+    if (onSwing > this.swingSat && !still) {
       const leaf = this.leaves.filter((l) => l.lying).sort((a, b) => b.since - a.since)[0];
       if (leaf) this.#drop(leaf);
     }
-    this.branchSat = onBranch;
+    this.swingSat = onSwing;
 
     // our bee, sitting on its seat as it moves; a little above the very top,
     // so it sits on it rather than in it
-    if (this.resting) {
-      const seat = this.seatOf(this.resting, this.key);
+    const seat = this.resting && this.seatOf(this.resting, this.key);
+    if (seat) {
       this.bee.perch = { x: seat.x, y: seat.y - settings.beeSize * 0.3 };
       Object.assign(this.bee, { rest: this.resting, restAt: this.restAt, restKey: this.key });
     }

@@ -32,6 +32,13 @@ function keyed(channel) {
         for (const r of records) all[r.id] = r;
       });
     },
+    // put the record make(all) makes from what's there, unless there's one
+    // under its id already (whoever got there first keeps theirs)
+    claim(id, make) {
+      channel.setData((all) => {
+        if (!all[id]) all[id] = make(all);
+      });
+    },
     // change some fields of records that are still there: { id: { field: value } }
     patch(changes) {
       channel.setData((all) => {
@@ -101,6 +108,7 @@ export async function connect() {
     withering: values(playhtml.createPageData('withering-v1', {})),
     meta: values(playhtml.createPageData('garden-v1', { seeded: false })),
     album: keyed(playhtml.createPageData('album-v1', {})), // everyone's kept flowers (js/album.js)
+    clumps: keyed(playhtml.createPageData('clumps-v2', {})), // which things each clump of flowers has (js/meadow.js)
     people: playhtml.people, // who's here right now, and their bees (js/bees.js)
   };
 }

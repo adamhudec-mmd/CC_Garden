@@ -3,13 +3,14 @@
 import { toNeon, DEFAULT_DETAIL, DETAIL } from './config.js';
 
 const KEY = 'grain-garden/settings';
-const VERSION = 16;
+const VERSION = 17;
 
 export const DEFAULTS = {
   version: VERSION,
   background: '#ffffff',
   grain: 0, // film grain overlay strength, 0..0.6
   lifespanMin: 10, // minutes for an untended flower to wither away
+  flowerSize: 1, // how big the flowers stand in the garden, × their usual size
   // The petals wither first, slowly, until only fastAt (0..1) of them is left;
   // that last bit goes quickly, in fastMs. The stem stays fresh all the while,
   // and once the petals are gone it withers in stemMs. From then on the flower
@@ -32,9 +33,8 @@ export const DEFAULTS = {
   sprayAmount: 0.01, // share of each stroke's specks that stray out around it, 0..0.9
   // how far each brush's stray specks reach, as a multiple of its radius (one per brush)
   sprayRanges: [0.5, 0.5, 0.3],
-  albumColumns: 3, // how many columns the album lays its flowers out in
-  albumGap: 15, // px of empty space above and below the album's paper
-  albumTitleSpace: 63, // px from the top of the album's paper to the word "album"
+  albumLayout: 'spread', // how the album's book is laid out: 'spread', 'card' or 'specimen' (js/album.js)
+  demoWeeks: true, // the album shows three made-up weeks before this one (js/weeks.js)
   // the fine spray on the album's words (#spray-fine in index.html)
   textSpray: {
     thick: 1.1, // px each letter is thickened by
@@ -82,19 +82,17 @@ function migrate(saved) {
     if (saved.sprayAmount === 0.05) delete saved.sprayAmount;
     if (saved.sprayRange === 0.95) delete saved.sprayRange;
   }
+  // the album became a book: its paper strip's columns and gaps are gone
+  delete saved.albumColumns;
+  delete saved.albumGap;
+  delete saved.albumTitleSpace;
   // the fineness went to 2× by default; one picked while trying it out takes it
   if ((saved.version || 0) < 16) delete saved.detail;
   // the brushes got new default sizes; settings saved with the old ones take them
   if ((saved.version || 0) < 14 && JSON.stringify(saved.brushes) === '[2.6,4.6,8]') delete saved.brushes;
-  // the room above the album's title went down to 63 px
-  if ((saved.version || 0) < 13 && saved.albumTitleSpace === 96) delete saved.albumTitleSpace;
   // the album words' spray got new defaults; settings saved with the old ones take them
   const t = saved.textSpray;
   if ((saved.version || 0) < 12 && t && t.thick === 1 && t.soft === 0.9 && t.grain === 0.9 && t.ink === 0.95) delete saved.textSpray;
-  // the album's gap went down to 15 px; settings saved with the old 48 take it
-  if ((saved.version || 0) < 11 && saved.albumGap === 48) delete saved.albumGap;
-  // the album went to three columns by default; settings saved with the old one take it
-  if ((saved.version || 0) < 10 && saved.albumColumns === 1) delete saved.albumColumns;
   // the spray range went from one for all brushes to one per brush
   if ((saved.version || 0) < 9) delete saved.sprayRange;
   if ((saved.version || 0) < 4) {

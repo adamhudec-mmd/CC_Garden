@@ -7,6 +7,7 @@ import { OtherBees } from './bees.js';
 import { Album } from './album.js';
 import { Intro } from './intro.js';
 import { TreeScene } from './tree.js';
+import { Meadow } from './meadow.js';
 import { TreePlace, GatePlace } from './places.js';
 import { seedFlowers } from './seed.js';
 import { currentTheme, exampleFlowers, themeOn } from './themes.js';
@@ -117,15 +118,17 @@ function fromRoom(records) {
     try {
       let f = here.get(r.id);
       if (!f) {
-        f = new Flower({ ...r, pixels: store.decodeGrid(r.pixels, store.sizeOf(r)) });
+        f = new Flower(store.fromRecord(r));
         if (listening && !seen.has(r.id)) fresh.push(f);
         seen.add(r.id);
       } else {
-        if (f.rev !== r.rev) f.replace({ ...r, pixels: store.decodeGrid(r.pixels, store.sizeOf(r)) });
+        if (f.rev !== r.rev) f.replace(store.fromRecord(r));
         // being tended here, its clock is held back until we let go of it
         else if (f.pausedAt == null) f.tendedAt = r.tendedAt;
         // the one we're carrying stays in our hand
         if (f !== garden.dragging) Object.assign(f, { nx: r.nx, ny: r.ny });
+        // someone's dug it up: it withers away here too
+        if (Number.isFinite(r.dugAt) && f.dugAt == null) f.dugAt = r.dugAt;
       }
       next.push(f);
     } catch {
@@ -183,10 +186,14 @@ async function joinRoom() {
   room.withering.onChange(witheringFromRoom);
   // the album is everyone's too
   album.useRoom(room.album);
+  // and the count of clumps of flowers, which decides what turns up in each
+  meadow.useClumps(room.clumps);
   // and everyone else's bees, wherever we are both
-  // (resting on a spot at the tree, they sit on their seat there on ours)
+  // (resting on a spot at the tree, or on a flower or in a field in the
+  // garden, they sit on their seat there on ours)
   others = new OtherBees(room.people, bee, () => (studio.isOpen ? 'studio' : album.isOpen ? 'album' : here), garden, {
-    seat: (place, spot, key) => (place === 'tree' ? tree.hub.seatOf(spot, key) : null),
+    seat: (place, spot, key) =>
+      place === 'tree' ? tree.hub.seatOf(spot, key) : place === 'garden' ? garden.meadow?.seatOf(spot, key) ?? null : null,
   });
   console.info('[garden] in the shared garden');
 }
@@ -238,7 +245,7 @@ const studio = new Studio({
       garden.remove(flower);
       return;
     }
-    flower.tend(pixels, colors, Date.now());
+    flower.tend(pixels, colors, Date.now(), store.personId());
     redrawn(flower);
   },
   onLeave(flower) {
@@ -248,16 +255,19 @@ const studio = new Studio({
     // the time spent tending it doesn't count, for anyone
     if (mode === 'shared') room.flowers.patch({ [flower.id]: { tendedAt: flower.tendedAt } });
   },
-  // keeping a flower picks it: into the album, out of the garden
-  onKeep(pixels, colors, flower) {
-    // into the album under the week it was drawn in
-    if (!album.add(pixels, colors, { drawnAt: flower.bornAt, theme: flower.theme })) return false;
-    garden.remove(flower);
-    return true;
-  },
 });
 
-const album = new Album({ onOpen: () => settle(), onClose: () => settle() });
+// The album shows every flower in the garden; its shovel digs one up, and it
+// withers away for everyone.
+const album = new Album({ onOpen: () => settle(), onClose: () => settle(), garden, onDig: dig });
+
+function dig(f) {
+  if (f.dugAt != null) return;
+  f.dugAt = Date.now();
+  if (f.simulated) return; // only a picture of what might be: it just goes
+  if (mode === 'shared') room.flowers.patch({ [f.id]: { dugAt: f.dugAt } });
+  else save();
+}
 
 for (const id of ['draw', 'prompt']) {
   document.getElementById(id).addEventListener('click', () => {
@@ -279,31 +289,14 @@ showPrompt();
 setInterval(showPrompt, 60 * 1000);
 onSettings(showPrompt);
 
-// In an empty garden the prompt waits in the middle of it; once there are
-// flowers it steps aside, next to the pencil, fading out and back in at its
-// new place. It isn't shown until the garden's known (style.css).
+// The prompt stays still in the middle of the garden, empty or full of
+// flowers. It isn't shown until the garden's known (style.css).
 const promptBtn = document.getElementById('prompt');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-let promptMoving = null;
-function placePrompt() {
-  if (mode === 'connecting' || promptMoving) return;
-  const centred = !garden.flowers.length;
-  const unplaced = promptBtn.classList.contains('unplaced');
-  if (!unplaced && promptBtn.classList.contains('centred') === centred) return;
-  if (unplaced || calm.matches) {
-    promptBtn.classList.toggle('centred', centred);
-    promptBtn.classList.remove('unplaced');
-    return;
-  }
-  promptMoving = promptBtn.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
-  promptMoving.onfinish = () => {
-    promptBtn.classList.toggle('centred', !garden.flowers.length);
-    promptBtn.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    promptMoving.cancel();
-    promptMoving = null;
-  };
-}
-setInterval(placePrompt, 250);
+const showingPrompt = setInterval(() => {
+  if (mode === 'connecting') return;
+  promptBtn.classList.remove('unplaced');
+  clearInterval(showingPrompt);
+}, 250);
 
 // Dev mode can fill the garden with flowers that fit the prompt, to see how a
 // day of them might look. They're only in this browser: never sent to the
@@ -369,6 +362,14 @@ new DevPanel({
 });
 const bee = new Bee();
 
+// Resting on flowers, and the fields close flowers make (js/meadow.js): there
+// once its pictures are in.
+const meadow = new Meadow({ garden, bee, others: () => others?.sitters('garden') ?? [], still: () => garden.still });
+meadow.load().then(
+  () => (garden.meadow = meadow),
+  (err) => console.warn('[garden] no fields this time: the pictures for them would not load', err),
+);
+
 // keep the stored state fresh if the tab is closed mid-tend
 window.addEventListener('pagehide', save);
 
@@ -408,6 +409,7 @@ function settle() {
   garden.active = inGarden && !studio.isOpen && !album.isOpen;
   dock.inert = !inGarden;
   ways.inert = !inGarden;
+  promptBtn.inert = !inGarden;
 }
 
 function go(place, { remember = true } = {}) {

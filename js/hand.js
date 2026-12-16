@@ -142,10 +142,12 @@ export class Sheet {
     }
   }
 
-  picture() {
+  // (`fine`: the sheet was sprayed that many grains to each px of the
+  // picture, like the pictures in img/ named @2x)
+  picture(fine = 1) {
     const { w, h, size, buf } = this;
     const out = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) out.set(buf.subarray(y * size, y * size + w), y * w);
-    return new Picture(out, w, h, this.colors.length ? this.colors : ['#000000']);
+    return new Picture(out, w, h, this.colors.length ? this.colors : ['#000000'], fine);
   }
 }

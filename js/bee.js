@@ -6,13 +6,14 @@
 // beeSmooth is how long it takes to catch up (seconds), 0 is no smoothing.
 // On the drawing sheet it keeps out of the way: the crosshair shows where paint lands.
 // When the mouse leaves the window, the bee waits on the edge where it went out.
-// While the pointer's over a spot to rest on at the tree (js/hub.js), the bee
-// flies to it and sits there (perch), until the pointer moves off it.
+// While the pointer's over a spot to rest on at the tree (js/hub.js), or a
+// flower or a field's mushroom, log or nest in the garden (js/meadow.js), the
+// bee flies to it and sits there (perch), until the pointer moves off it.
 
 import { settings, onSettings } from './settings.js';
 
 // things you can press or pick up (the same list the hand cursor uses in style.css)
-const PRESSABLE = '.word:not(:disabled), #garden.over-flower, #garden.dragging, #intro .door, #tree .note-btn, #tree .way, #tree.over-toy, #tree.holding';
+const PRESSABLE = '.word:not(:disabled), #garden.over-flower, #garden.dragging, #intro .door, #intro .sign, #tree .way, #tree.over-toy, #tree.holding';
 const AWAY = '#paper';
 const TURN_SPEED = 90; // px/s sideways before it turns to face the way it's going
 const PERK_S = 0.08; // how quickly it grows over something pressable (s)

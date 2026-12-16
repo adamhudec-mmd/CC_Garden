@@ -6,6 +6,21 @@ import { ART, BASE } from './config.js';
 
 const KEY = 'grain-garden/v1';
 const ALBUM_KEY = 'grain-garden/album/v1';
+const PERSON_KEY = 'grain-garden/person';
+
+// Who's drawing here: one id for this browser, kept for good (so the album
+// can count how many people have redrawn a flower).
+let person = null;
+export function personId() {
+  if (person) return person;
+  try {
+    person = localStorage.getItem(PERSON_KEY);
+    if (!person) localStorage.setItem(PERSON_KEY, (person = Math.random().toString(36).slice(2, 10)));
+  } catch {
+    person ||= Math.random().toString(36).slice(2, 10); // storage blocked: someone new each visit
+  }
+  return person;
+}
 
 // Run-length encode a palette buffer: [value, run, value, run, ...] -> base64.
 export function encode(buf) {
@@ -57,12 +72,19 @@ export function decodeGrid(str, size = BASE) {
   return resample(decode(str, size * size), size, ART);
 }
 
+// A stored flower ready to grow: its drawing, and its first drawing if it
+// keeps one, on this page's grid.
+export function fromRecord(r) {
+  const first = r.first && typeof r.first.pixels === 'string' && Array.isArray(r.first.colors) ? { colors: r.first.colors, pixels: decodeGrid(r.first.pixels, sizeOf(r.first)) } : null;
+  return { ...r, pixels: decodeGrid(r.pixels, sizeOf(r)), first };
+}
+
 // Returns null on a first visit (nothing stored yet), otherwise an array.
 export function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw == null) return null;
-    return JSON.parse(raw).map((r) => ({ ...r, pixels: decodeGrid(r.pixels, sizeOf(r)) }));
+    return JSON.parse(raw).map(fromRecord);
   } catch {
     return null;
   }
@@ -83,6 +105,12 @@ export function toRecord(f) {
     tendedAt: f.pausedAt == null ? f.tendedAt : f.tendedAt + (Date.now() - f.pausedAt),
     size: ART, // the grid it's drawn on (see DETAIL in js/config.js)
     pixels: encode(f.pixels),
+    // its story, for the album: the drawing it was planted as (once it's been
+    // redrawn), how often it's been redrawn and by whom, and if it's being dug up
+    ...(f.first ? { first: { colors: [...f.first.colors], size: ART, pixels: encode(f.first.pixels) } } : {}),
+    redraws: f.redraws,
+    by: [...f.by],
+    ...(f.dugAt != null ? { dugAt: f.dugAt } : {}),
   };
 }
 
