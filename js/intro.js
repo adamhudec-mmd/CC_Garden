@@ -11,7 +11,7 @@
 // a community garden that you read before you go in (img/sign@2x.png, sprayed
 // by tools/make-hub.mjs). It swings on its nail now and then, to be noticed,
 // and hovered it swings harder; pressed, it's taken down off the fence and
-// opened out as a board to read: what this garden is, and its rules.
+// opened out as a board to read: what this garden is.
 
 import { artScale } from './config.js';
 import { loadPicture, runLeft, runRight } from './picture.js';

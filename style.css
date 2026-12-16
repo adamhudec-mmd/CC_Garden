@@ -479,6 +479,7 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 
 /* the week: when it was, its prompt, and for a week before its garden */
 .lead { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 26px; text-align: center; }
+#album[data-layout="spread"] .lead { margin-bottom: 14px; }
 .lead-when { margin: 0; font-size: 20px; font-weight: 700; color: var(--mute); filter: url(#spray-fine); }
 #album[data-layout="spread"] .lead-when, #album[data-view="week"] .lead-when { display: none; } /* (said already: by the other page's title, or by the prompt) */
 .lead-prompt { margin: 0; max-width: 22em; font-size: 24px; line-height: 1.2; filter: url(#spray-note); }
@@ -486,7 +487,7 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 .lead-hint { font-size: 18px; color: var(--mute); }
 .back { align-self: flex-start; font-size: 19px; color: var(--mute); filter: url(#spray-fine); }
 .back[hidden] { display: none; }
-.lapse { width: 100%; max-width: 600px; margin: 14px 0 0; }
+.lapse { width: 100%; max-width: 600px; margin: 0 auto 22px; }
 .lapse[hidden] { display: none; }
 .lapse canvas {
   display: block;
@@ -505,85 +506,109 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 .lapse-steps input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(255, 208, 0, 0.5); }
 .lapse-when { min-width: 7.5em; text-align: right; color: var(--mute); filter: url(#spray-fine); }
 
-/* The flowers, like the glyphs of a font: each in a cell of one size, all
-   standing on one ground line, the cells ruled off with thin lines. */
-.count { margin: 0 0 12px; font-size: 17px; color: var(--mute); text-align: center; filter: url(#spray-fine); }
+/* The flowers, like a font's glyph table: each in a cell of one size, all
+   standing on one ground line, ruled off with hairlines, and under each a
+   strip with its number (like a glyph's code) and its age, in mono. The one
+   pressed is outlined and its strip turns ink, as in a font editor. */
+.count { margin: 0 0 10px; font: 12px/1.3 var(--font); letter-spacing: 0.04em; color: var(--mute); text-align: left; }
 .count:empty { display: none; }
 .glyphs {
-  --line: rgba(42, 37, 48, 0.13);
+  --line: rgba(42, 37, 48, 0.2);
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  border-top: 1.5px solid var(--line);
-  border-left: 1.5px solid var(--line);
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
 }
 .glyphs:empty { display: none; }
 .cell {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  aspect-ratio: var(--ratio);
   padding: 0;
   border: 0;
-  border-right: 1.5px solid var(--line);
-  border-bottom: 1.5px solid var(--line);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   background: none;
   cursor: pointer;
   color: var(--mute);
 }
+.cell-art { position: relative; display: block; width: 100%; aspect-ratio: var(--ratio); }
 /* the ground line, like a font's baseline */
-.cell::before {
+.cell-art::before {
   content: "";
   position: absolute;
-  left: 8%;
-  right: 8%;
+  left: 0;
+  right: 0;
   top: var(--ground);
-  border-top: 1.5px dashed rgba(42, 37, 48, 0.12);
+  border-top: 1px solid rgba(42, 37, 48, 0.1);
 }
 .cell canvas { position: relative; display: block; width: 100%; height: 100%; }
-.cell:hover, .cell:focus-visible { background: rgba(255, 208, 0, 0.08); outline: none; }
-.cell[aria-pressed="true"] { background: rgba(255, 208, 0, 0.16); }
-.cell[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  border: 2.5px solid #ffd000;
-  border-radius: 10px;
-  filter: url(#spray-fine);
+.cell-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px 5px;
+  border-top: 1px solid var(--line);
+  font: 11px/1.2 var(--font);
+  letter-spacing: 0.04em;
+  color: var(--mute);
 }
-.cell-no, .cell-age { position: absolute; font-size: 13px; line-height: 1; filter: url(#spray-fine); }
-.cell-no { top: 8px; left: 9px; font-weight: 700; }
-.cell-age { right: 9px; bottom: 7px; }
+.cell-no { color: var(--ink); }
+.cell:hover, .cell:focus-visible { background: rgba(42, 37, 48, 0.035); outline: none; }
+.cell[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.cell[aria-pressed="true"] .cell-foot { background: var(--ink); border-top-color: var(--ink); }
+.cell[aria-pressed="true"] .cell-foot, .cell[aria-pressed="true"] .cell-no { color: #fff; }
 .none { margin: 30px 0; text-align: center; font-size: 22px; font-weight: 700; color: var(--ink); filter: url(#spray-fine); }
 .none small { display: block; margin-top: 8px; font-size: 18px; font-weight: 400; color: var(--mute); }
 .none[hidden] { display: none; }
 
-/* one flower, big, between the lines it stands on and reaches up to, its
-   story, and the drawing it was planted as, like a polaroid of that day */
-.detail { display: flex; flex-direction: column; gap: 14px; }
-.detail .hint { margin: 10px auto; max-width: 17em; text-align: center; font-size: 19px; color: var(--mute); filter: url(#spray-fine); }
-.detail-no { margin: 0; font-size: 22px; font-weight: 700; color: var(--ink); filter: url(#spray-fine); }
+/* One flower, as a font editor shows a glyph: big, between the lines it
+   stands on and reaches up to (drawn right across the page), then its
+   table, and the drawing it was planted as, like a polaroid of that day.
+   It always fits on its page. */
+.detail { display: flex; flex-direction: column; gap: 10px; }
+.detail .hint { margin: 0 auto; max-width: 17em; text-align: center; font-size: 18px; color: var(--mute); filter: url(#spray-fine); }
+.detail-no { display: flex; align-items: baseline; justify-content: space-between; margin: 0; font-size: 24px; font-weight: 700; color: var(--ink); }
+.detail-no > span:first-child { filter: url(#spray-fine); }
+.detail-code { font: 400 12px var(--font); letter-spacing: 0.06em; color: var(--mute); }
 #album:not([data-layout="spread"]) .detail-no { display: none; } /* (its card says it) */
-.detail-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 22px; }
-.specimen { position: relative; flex: 1 1 0; min-width: 0; max-width: 240px; aspect-ratio: var(--ratio); }
-.specimen canvas { position: relative; z-index: 1; display: block; width: 100%; height: 100%; }
-.guide { position: absolute; left: -8px; right: -8px; border-top: 1.5px dashed rgba(42, 37, 48, 0.28); }
-.guide i { position: absolute; right: 0; bottom: 3px; font-style: normal; font-size: 12px; line-height: 1; color: var(--mute); filter: url(#spray-fine); }
+.specimen { --h: min(250px, 26vh); position: relative; display: flex; justify-content: center; width: 100%; height: var(--h); }
+.specimen.empty { border-block: 1px solid rgba(42, 37, 48, 0.14); height: calc(var(--h) * 0.8); margin: 10px 0; }
+.specimen canvas { position: relative; z-index: 1; display: block; height: 100%; width: auto; aspect-ratio: var(--ratio); }
+.guide { position: absolute; left: 0; right: 0; border-top: 1px solid rgba(42, 37, 48, 0.22); }
+.guide i { position: absolute; left: 0; bottom: 3px; font: normal 10px/1 var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mute); }
+.detail-row { display: flex; align-items: flex-end; gap: 18px; }
+.detail-row .specimen { flex: 1 1 0; min-width: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); column-gap: 18px; margin: 0; border-top: 1px solid rgba(42, 37, 48, 0.2); }
+.fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0 4px; border-bottom: 1px solid rgba(42, 37, 48, 0.12); }
+.fact dt { font: 11px/1.2 var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mute); }
+.fact dd { margin: 0; white-space: nowrap; font-size: 17px; line-height: 1.2; text-align: right; color: var(--ink); filter: url(#spray-fine); }
 .polaroid {
   flex: 0 0 auto;
-  width: 150px;
-  margin: 0 4px 6px 0;
-  padding: 9px 9px 0;
+  width: 116px;
+  margin: 2px 4px 6px 0;
+  padding: 8px 8px 0;
   background: #fff;
   box-shadow: 0 1px 2px rgba(42, 37, 48, 0.12), 0 8px 20px rgba(42, 37, 48, 0.16);
-  rotate: -3.5deg;
+  rotate: -3deg;
 }
-.polaroid .shot { display: grid; place-items: center; aspect-ratio: 1; padding: 8px; background: #f3f0ea; }
+.polaroid .shot { display: grid; place-items: center; aspect-ratio: 1; padding: 7px; background: #f3f0ea; }
 .polaroid .shot canvas { max-width: 100%; max-height: 100%; }
-.polaroid figcaption, .polaroid .caption { margin: 0; padding: 9px 2px 11px; font-size: 14px; line-height: 1.2; text-align: center; color: var(--ink); filter: url(#spray-fine); }
-.facts { list-style: none; margin: 0; padding: 0; font-size: 19px; line-height: 1.5; color: var(--ink); filter: url(#spray-fine); }
+.polaroid figcaption, .polaroid .caption { margin: 0; padding: 8px 2px 10px; font-size: 13px; line-height: 1.2; text-align: center; color: var(--ink); filter: url(#spray-fine); }
+
+/* in the spread, the flower's page never scrolls: the flower itself takes
+   whatever room the page has left */
+@media (min-width: 1001px) {
+  #album[data-layout="spread"] .page-a .page-body { display: flex; flex-direction: column; overflow: hidden; }
+  #album[data-layout="spread"] .page-a .detail { flex: 1; min-height: 0; }
+  #album[data-layout="spread"] .page-a .detail-row { flex: 1 1 0; min-height: 120px; max-height: 380px; }
+  #album[data-layout="spread"] .page-a .detail-row .specimen { height: 100%; }
+  #album[data-layout="spread"] .page-a .specimen.empty { flex: 0.8 1 0; height: auto; }
+}
 
 /* the flowers picked that week, back when they could be */
 .picked { margin-top: 34px; }
@@ -638,7 +663,8 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 #album[data-layout="card"] .page-a .page-title { padding-top: 34px; font-size: 24px; }
 #album[data-layout="card"] .page-a .page-body { overflow: hidden; }
 #album[data-layout="card"] .detail-row { gap: 16px; }
-#album[data-layout="card"] .polaroid { width: 128px; }
+#album[data-layout="card"] .polaroid { width: 112px; }
+#album[data-layout="card"] .specimen { --h: 220px; }
 
 /* the specimen sheet: the flowers on top, the flower in a strip below */
 #album[data-layout="specimen"] .book { flex-direction: column; }
@@ -646,14 +672,15 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 #album[data-layout="specimen"] .page-a { order: 2; flex: 0 0 330px; margin-top: -70px; }
 #album[data-layout="specimen"] .page-a .page-body { margin-top: 8px; margin-bottom: 62px; overflow: hidden; }
 #album[data-layout="specimen"] .lead { margin-bottom: 12px; }
-#album[data-layout="specimen"] .glyphs { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+#album[data-layout="specimen"] .glyphs { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
 #album[data-layout="specimen"] .page-a .page-title { padding-top: 36px; font-size: 24px; }
 #album[data-layout="specimen"] .detail { flex-direction: row; align-items: flex-end; justify-content: center; gap: 30px; }
-#album[data-layout="specimen"] .detail-row { flex: 0 1 auto; height: 100%; }
-#album[data-layout="specimen"] .specimen { flex: none; height: 146px; max-width: none; }
+#album[data-layout="specimen"] .detail-row { flex: 0 1 360px; align-items: flex-end; padding-top: 14px; }
+#album[data-layout="specimen"] .specimen { --h: 168px; }
+#album[data-layout="specimen"] .facts { flex: 0 1 380px; }
 #album[data-layout="specimen"] .polaroid { width: 104px; margin-bottom: 0; }
 #album[data-layout="specimen"] .polaroid figcaption { padding: 6px 2px 8px; font-size: 13px; }
-#album[data-layout="specimen"] .facts { padding-bottom: 8px; }
+#album[data-layout="specimen"] .facts { align-self: flex-end; }
 #album[data-layout="specimen"] .detail .hint { max-width: none; }
 
 /* ----- on a smaller screen (a tablet, a phone): the pages one under the
@@ -704,7 +731,7 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
   .polaroid { width: 122px; }
   .folders { grid-template-columns: 1fr; }
   #album[data-layout="specimen"] .detail { flex-direction: column; align-items: stretch; }
-  #album[data-layout="specimen"] .specimen { height: auto; flex: 1 1 0; max-width: 240px; }
+  #album[data-layout="specimen"] .specimen { --h: 240px; flex: none; width: 100%; }
 }
 
 /* ---------- places ---------- */
@@ -814,35 +841,26 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
    tall as the writing on it, its grain kept chunky */
 .reader-sheet {
   position: relative;
-  width: min(760px, calc(100vw - 32px));
-  padding: 7.5% 9% 7%;
+  width: min(580px, calc(100vw - 32px));
+  padding: 9% 10% 8.5%;
   background: url("img/board@2x.png") center / 100% 100% no-repeat;
   image-rendering: pixelated;
   color: var(--ink);
   /* all of it written at this one size */
-  font-size: 18px;
+  font-size: 20px;
 }
-.reader-sheet h2,
-.reader-sheet h3 {
+.reader-sheet h2 {
   margin: 0 0 12px;
-  font-size: 1.15em;
+  font-size: 1.2em;
   font-weight: 600;
   line-height: 1.3;
   filter: url(#spray-note);
 }
-.reader-sheet h3 { margin: 20px 0 8px; }
-/* the rules, numbered, each a line or two */
-.reader-sheet .rules { margin: 0; padding-left: 1.5em; }
-.reader-sheet .rules li {
-  margin: 0 0 6px;
-  padding-left: 0.2em;
-  line-height: 1.3;
-  filter: url(#spray-note);
-}
-.reader-sheet .rules li::marker { font-weight: 600; }
-/* every line of a rule, the note and the headings about as long as the
-   others, so none ends in a word on its own */
-.reader-sheet :is(h2, h3, p, li) { text-wrap: balance; }
+/* the note, a line at a time, as it was written */
+.reader-sheet .reader-lines span { display: block; }
+/* every line of the note about as long as the others, so none ends in a
+   word on its own */
+.reader-sheet :is(h2, p) { text-wrap: balance; }
 /* the writing is sprayed like every other word here, but only lightly
    (#spray-note), so it reads easily; the signature in a grey dark enough to
    read on the yellow planks */
@@ -866,7 +884,7 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 html[data-dark="true"] .reader-close { color: #f0ecff; }
 @media (max-width: 520px) {
   /* (the board is stretched tall here, so its frame is thicker top and bottom) */
-  .reader-sheet { padding: calc(12% + 16px) 9% calc(11% + 12px); font-size: min(17px, 4.4vw); }
+  .reader-sheet { padding: calc(12% + 16px) 10% calc(11% + 12px); font-size: min(18px, 4.6vw); }
 }
 
 /* ---------- dev panel ---------- */

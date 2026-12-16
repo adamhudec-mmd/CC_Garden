@@ -11,7 +11,7 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/album.js": "./js/album.js?v=11bfed323b",
+      "./js/album.js": "./js/album.js?v=690ff21572",
       "./js/bee.js": "./js/bee.js?v=d9c30f0376",
       "./js/bees.js": "./js/bees.js?v=2cfb41995d",
       "./js/brush.js": "./js/brush.js?v=47e43ddd2f",
@@ -23,7 +23,7 @@
       "./js/hand.js": "./js/hand.js?v=385f183d4f",
       "./js/hint.js": "./js/hint.js?v=43552bc425",
       "./js/hub.js": "./js/hub.js?v=d8db705d20",
-      "./js/intro.js": "./js/intro.js?v=3029ee3506",
+      "./js/intro.js": "./js/intro.js?v=f2dd04aa4e",
       "./js/main.js": "./js/main.js?v=dba16fc643",
       "./js/meadow.js": "./js/meadow.js?v=111105a214",
       "./js/noise.js": "./js/noise.js?v=1df01a7235",
@@ -43,7 +43,7 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=bfc91488f3">
+  <link rel="stylesheet" href="style.css?v=8e92d8cf77">
 </head>
 <body>
   <!-- Sprays the edges of words, like the brush: the outline is softened, then
@@ -163,33 +163,23 @@
   </section>
 
   <!-- the way in: the gate covers the garden until someone walks through the gap;
-       a sign on the fence by it says what the garden is and its rules -->
+       a sign on the fence by it says what the garden is -->
   <div id="intro" class="scene">
     <canvas aria-hidden="true"></canvas>
     <button type="button" class="door" aria-label="enter the garden"></button>
 
-    <!-- the sign hung on the fence by the gap (js/intro.js): what this garden is
-         and its rules, like the board at the gate of a community garden.
+    <!-- the sign hung on the fence by the gap (js/intro.js): what this garden is,
+         like the board at the gate of a community garden.
          Pressing it takes it down to read -->
-    <button type="button" class="sign" aria-label="read the sign by the gate: the garden and its rules"></button>
+    <button type="button" class="sign" aria-label="read the sign by the gate: what this garden is"></button>
 
     <section class="reader" hidden role="dialog" aria-modal="true" aria-labelledby="board-title">
       <div class="reader-inner">
         <article class="reader-sheet">
           <h2 id="board-title">hello, gardeners</h2>
           <div class="reader-body">
-            <p>this is your space to share with others. nothing here lasts. plant flowers. tend to them. take care of each other. be whimsical and build the flower album. everything we need is already here.</p>
+            <p class="reader-lines"><span>this garden is shared.</span> <span>plant a flower.</span> <span>nothing here lasts.</span> <span>tend what's fading,</span> <span>even if it isn't yours.</span> <span>keep what you love.</span> <span>it will wait for you in the album.</span> <span>be whimsical.</span> <span>look after one another.</span> <span>everything we need is already&nbsp;here.</span></p>
           </div>
-          <h3>garden rules</h3>
-          <ol class="rules">
-            <li>draw a&nbsp;flower and plant&nbsp;it. one&nbsp;at&nbsp;a&nbsp;time, so there's room for everyone's.</li>
-            <li>flowers wither within minutes. tend any one you find, yours or not: open it, draw into what's left, and it starts over.</li>
-            <li>the album shows every flower here, how long it's lived and who redrew it. dig one up with the shovel only if you must.</li>
-            <li>flowers like company. put five fresh ones close together and a&nbsp;little field comes up.</li>
-            <li>let your bee rest: three bees to&nbsp;a&nbsp;flower, two to the swing at the tree.</li>
-            <li>be kind to other people's flowers, and to their bees.</li>
-            <li>leave by the gate, and come back to see what grew.</li>
-          </ol>
           <p class="reader-sign reader-rule" aria-hidden="true">–––––</p>
           <p class="reader-sign reader-credits"><span>made in creative coding&nbsp;class</span> <span>at head – genève</span> <span>supervised by amaury&nbsp;hamon</span> <span>garden by adam&nbsp;hudec moritz&nbsp;könig</span></p>
         </article>

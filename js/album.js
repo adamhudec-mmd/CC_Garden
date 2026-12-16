@@ -150,15 +150,17 @@ function drawingCanvas(pixels, colors) {
 // The box every flower of a set fits in, standing on one ground line, in art
 // px: as wide as the widest one either side of its middle, as tall as the
 // tallest above the ground, with a little room round them. Like a font's em.
-function emOf(flowers) {
-  let half = 36 * DETAIL;
-  let top = 56 * DETAIL;
+function emOf(flowers, { tight = false } = {}) {
+  let half = tight ? 0 : 36 * DETAIL;
+  let top = tight ? 0 : 56 * DETAIL;
   for (const f of flowers) {
     half = Math.max(half, f.box.cx - f.box.minX, f.box.maxX + 1 - f.box.cx);
     top = Math.max(top, f.box.bottom + f.lift - f.box.minY);
   }
-  const pad = Math.round(10 * DETAIL);
-  return { w: Math.ceil(2 * (half + pad)), h: Math.ceil(top + 2 * pad + 8 * DETAIL), ground: Math.ceil(top + pad) };
+  // (tight: one flower shown big, right up to the lines it stands between)
+  const pad = Math.round((tight ? 3 : 10) * DETAIL);
+  const below = tight ? 0 : 8 * DETAIL;
+  return { w: Math.ceil(2 * (half + pad)), h: Math.ceil(top + 2 * pad + below), ground: Math.ceil(top + pad) };
 }
 
 // Paint a flower as it looks now into `canvas` (`em` big), its middle in the
@@ -190,11 +192,14 @@ function shortly(ms) {
   return h < 24 ? `${h} h` : `${Math.floor(h / 24)} d`;
 }
 
-function redrawn(times, people) {
-  if (!times) return 'never redrawn';
-  if (!people) return `redrawn ${times}×`;
-  return `redrawn ${times}× by ${people} ${people === 1 ? 'person' : 'people'}`;
-}
+// How often, and by how many: two rows of a flower's table.
+const redrawRows = (times, people) => [
+  ['redrawn', times ? `${times}×` : 'never'],
+  ['by', people ? `${people} ${people === 1 ? 'person' : 'people'}` : times ? '–' : 'its gardener'],
+];
+
+// A flower's number as a glyph table writes a code: "007".
+const code = (no) => String(no).padStart(3, '0');
 
 // A flower in the garden now, as the album shows it.
 function liveItem(f, no) {
@@ -207,8 +212,8 @@ function liveItem(f, no) {
     age: (now) => shortly(now - f.bornAt),
     facts(now) {
       const bloom = f.bloomGoneAt(now);
-      const left = f.dugAt != null ? 'being dug up' : bloom >= 1 ? 'only its stem is left' : `${Math.max(1, Math.round((1 - bloom) * 100))}% of it left`;
-      return [`alive ${howLong(now - f.bornAt)}`, redrawn(f.redraws, f.by.length), left];
+      const left = f.dugAt != null ? 'being dug up' : bloom >= 1 ? 'only its stem' : `${Math.max(1, Math.round((1 - bloom) * 100))}%`;
+      return [['planted', momentLabel(f.bornAt)], ['alive', howLong(now - f.bornAt)], ...redrawRows(f.redraws, f.by.length), ['left', left]];
     },
     // the drawing it was planted as: kept once it's redrawn, or still the one it has
     first: () => f.first ?? (f.redraws ? null : { pixels: f.pixels, colors: f.colors }),
@@ -225,7 +230,7 @@ function pastItem(d) {
     live: false,
     paint: () => d.flower.paintGone(0, 0),
     age: () => shortly(d.lived),
-    facts: () => [`planted ${stepName(d.planted)}`, `lived ${howLong(d.lived)}`, redrawn(d.redraws, d.people)],
+    facts: () => [['planted', stepName(d.planted)], ['lived', howLong(d.lived)], ...redrawRows(d.redraws, d.people)],
     first: () => d.first,
     planted: d.bornAt,
   };
@@ -338,7 +343,7 @@ export class Album {
     this.back = make('button', 'word back', '‹ the weeks before');
     this.back.type = 'button';
     this.back.addEventListener('click', () => this.#show('weeks'));
-    this.lead.append(this.back, this.when, this.prompt, this.lapse);
+    this.lead.append(this.back, this.when, this.prompt);
 
     // the flowers, like the glyphs of a font
     this.flowersEl = make('div', 'flowers');
@@ -403,12 +408,14 @@ export class Album {
   #place() {
     const { a, b } = this.pages;
     const content = this.view === 'weeks' ? this.folders : this.flowersEl;
+    // (a week before's timelapse stands over its flowers, so the flower's
+    // page only ever holds the flower)
     if (this.layout === 'spread') {
       a.body.replaceChildren(this.lead, this.detail);
-      b.body.replaceChildren(content, this.picked);
+      b.body.replaceChildren(this.lapse, content, this.picked);
     } else {
       a.body.replaceChildren(this.detail);
-      b.body.replaceChildren(this.lead, content, this.picked);
+      b.body.replaceChildren(this.lead, this.lapse, content, this.picked);
     }
     this.#titles();
   }
@@ -564,12 +571,15 @@ export class Album {
         const li = make('li');
         const button = make('button', 'cell');
         button.type = 'button';
+        const art = make('span', 'cell-art');
         const canvas = make('canvas');
         canvas.width = w;
         canvas.height = h;
-        const no = make('span', 'cell-no', String(item.no));
+        art.append(canvas);
+        const foot = make('span', 'cell-foot');
         const age = make('span', 'cell-age');
-        button.append(canvas, no, age);
+        foot.append(make('span', 'cell-no', code(item.no)), age);
+        button.append(art, foot);
         li.append(button);
         const cell = { li, button, canvas, age, item };
         this.cells.set(item.key, cell);
@@ -663,17 +673,18 @@ export class Album {
     const now = Date.now();
     if (again && item && this.detailKey === `${item.key}:${item.flower.rev}`) {
       this.#paintBig(item);
-      this.factsEl.replaceChildren(...item.facts(now).map((t) => make('li', '', t)));
+      this.#fillFacts(item.facts(now));
       return;
     }
     this.detailKey = item ? `${item.key}:${item.flower.rev}` : null;
     if (!item) {
       const hint = this.view === 'weeks' ? '' : 'point at a flower, or press one, to see how long it’s been alive and who’s redrawn it';
-      this.detail.replaceChildren(...(hint ? [make('p', 'hint', hint)] : []));
+      this.detail.replaceChildren(...(hint ? [make('div', 'specimen empty'), make('p', 'hint', hint)] : []));
     } else {
-      const no = make('h3', 'detail-no', `no. ${item.no}`);
+      const no = make('h3', 'detail-no');
+      no.append(make('span', '', `no. ${item.no}`), make('span', 'detail-code', code(item.no)));
       // the flower big, over the lines it stands between, like a glyph
-      const em = emOf([item.flower]);
+      const em = emOf([item.flower], { tight: true });
       this.bigEm = em;
       const big = make('div', 'specimen');
       big.style.setProperty('--ratio', `${em.w} / ${em.h}`);
@@ -695,14 +706,25 @@ export class Album {
       const shot = make('div', 'shot');
       if (first) shot.append(drawingCanvas(first.pixels, first.colors));
       photo.append(shot, make('figcaption', '', first ? `as planted, ${momentLabel(item.planted)}` : 'its first drawing wasn’t kept'));
+      this.factsEl = make('dl', 'facts');
+      this.#fillFacts(item.facts(now));
       const row = make('div', 'detail-row');
       row.append(big, photo);
-      this.factsEl = make('ul', 'facts');
-      this.factsEl.append(...item.facts(now).map((t) => make('li', '', t)));
       this.detail.replaceChildren(no, row, this.factsEl);
     }
     if (this.layout !== 'spread') this.#titles();
     this.#placeCard();
+  }
+
+  // The flower's table: what, and how much, a row each.
+  #fillFacts(rows) {
+    this.factsEl.replaceChildren(
+      ...rows.map(([k, v]) => {
+        const row = make('div', 'fact');
+        row.append(make('dt', '', k), make('dd', '', v));
+        return row;
+      }),
+    );
   }
 
   #paintBig(item) {
