@@ -11,20 +11,20 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/album.js": "./js/album.js?v=690ff21572",
+      "./js/album.js": "./js/album.js?v=bf59d86ca7",
       "./js/bee.js": "./js/bee.js?v=d9c30f0376",
       "./js/bees.js": "./js/bees.js?v=2cfb41995d",
       "./js/brush.js": "./js/brush.js?v=47e43ddd2f",
       "./js/config.js": "./js/config.js?v=d7e0915231",
-      "./js/deco.js": "./js/deco.js?v=3d68aba412",
-      "./js/dev.js": "./js/dev.js?v=3f8c5402c2",
-      "./js/flower.js": "./js/flower.js?v=37424a79b1",
+      "./js/deco.js": "./js/deco.js?v=5635e2264a",
+      "./js/dev.js": "./js/dev.js?v=e96390180a",
+      "./js/flower.js": "./js/flower.js?v=28f4a03880",
       "./js/garden.js": "./js/garden.js?v=47dc7948f5",
       "./js/hand.js": "./js/hand.js?v=385f183d4f",
       "./js/hint.js": "./js/hint.js?v=43552bc425",
       "./js/hub.js": "./js/hub.js?v=d8db705d20",
-      "./js/intro.js": "./js/intro.js?v=f2dd04aa4e",
-      "./js/main.js": "./js/main.js?v=dba16fc643",
+      "./js/intro.js": "./js/intro.js?v=345e0e89c3",
+      "./js/main.js": "./js/main.js?v=887d18d711",
       "./js/meadow.js": "./js/meadow.js?v=111105a214",
       "./js/noise.js": "./js/noise.js?v=1df01a7235",
       "./js/picture.js": "./js/picture.js?v=d84ded9bf5",
@@ -32,18 +32,17 @@
       "./js/printer.js": "./js/printer.js?v=18608f0f3b",
       "./js/scene.js": "./js/scene.js?v=08898c9cf1",
       "./js/seed.js": "./js/seed.js?v=c2c3bd3918",
-      "./js/settings.js": "./js/settings.js?v=1a4c7e888f",
+      "./js/settings.js": "./js/settings.js?v=cd9246024b",
       "./js/shared.js": "./js/shared.js?v=2fe9599834",
       "./js/stems.js": "./js/stems.js?v=301e3530af",
       "./js/store.js": "./js/store.js?v=8e8ac1c886",
-      "./js/studio.js": "./js/studio.js?v=613a781289",
+      "./js/studio.js": "./js/studio.js?v=247b6b1885",
       "./js/themes.js": "./js/themes.js?v=03ac8457a9",
-      "./js/tree.js": "./js/tree.js?v=f90ee55af9",
-      "./js/weeks.js": "./js/weeks.js?v=dbf667815b"
+      "./js/tree.js": "./js/tree.js?v=d0372bdab8"
     }
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=8e92d8cf77">
+  <link rel="stylesheet" href="style.css?v=c191711711">
 </head>
 <body>
   <!-- Sprays the edges of words, like the brush: the outline is softened, then
@@ -127,38 +126,22 @@
           <button type="button" data-tool="clear" class="word tool">clear</button>
         </div>
         <div class="act-end">
+          <button type="button" id="keep" class="word icon" aria-label="keep in the album" hidden><i class="glyph"></i></button>
           <button type="button" id="plant" class="word icon" aria-label="plant"><i class="glyph"></i></button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- the album (js/album.js): a book of every flower in the garden, its
-       pages sprayed like the sheet. js/album.js puts the parts on the pages
-       as the layout wants them; the tabs at its side turn to this week or to
-       the weeks before -->
-  <section id="album" hidden aria-label="the album: every flower in the garden">
-    <div class="book">
-      <div class="page page-a">
-        <div class="page-frame" aria-hidden="true"></div>
-        <h2 class="page-title">album</h2>
-        <div class="page-body"></div>
-      </div>
-      <div class="spine" aria-hidden="true"></div>
-      <div class="page page-b">
-        <div class="page-frame" aria-hidden="true"></div>
-        <h2 class="page-title"></h2>
-        <div class="page-body"></div>
-      </div>
-      <div class="tabs">
-        <button type="button" class="tab" id="album-week" aria-pressed="true" aria-label="this week’s flowers"><span class="tab-paper" aria-hidden="true"></span><i class="glyph"></i></button>
-        <button type="button" class="tab" id="album-past" aria-pressed="false" aria-label="the weeks before"><span class="tab-paper" aria-hidden="true"></span><i class="glyph"></i></button>
-      </div>
+  <section id="album" hidden aria-label="album of kept flowers">
+    <div class="stream">
+      <h2 class="stream-title">album</h2>
+      <p class="album-empty">nothing kept yet<small>open a flower in the garden and keep it</small></p>
+      <ol class="kept"></ol>
     </div>
 
     <div class="album-actions">
       <button type="button" id="album-close" class="word icon" aria-label="leave"><i class="glyph"></i></button>
-      <button type="button" id="album-dig" class="word icon" aria-label="dig up a flower: press one in the album first" disabled><i class="glyph"></i></button>
     </div>
   </section>
 
@@ -172,6 +155,12 @@
          like the board at the gate of a community garden.
          Pressing it takes it down to read -->
     <button type="button" class="sign" aria-label="read the sign by the gate: what this garden is"></button>
+
+    <!-- a poem on a note pinned to the fence under the sign (js/intro.js) -->
+    <figure class="poem gate-poem" aria-label="a poem on the fence">
+      <blockquote><p><span>“In the cherry blossom's shade</span> <span>there's no such thing</span> <span>as a stranger.”</span></p></blockquote>
+      <figcaption>― Kobayashi Issa</figcaption>
+    </figure>
 
     <section class="reader" hidden role="dialog" aria-modal="true" aria-labelledby="board-title">
       <div class="reader-inner">
@@ -194,6 +183,12 @@
     <canvas aria-hidden="true"></canvas>
     <div class="tree-ui">
       <button type="button" class="way" aria-label="back to the garden"></button>
+      <!-- a poem on a note hanging off the swing, swinging with it (js/tree.js) -->
+      <figure class="poem swing-poem" aria-label="a poem on the swing">
+        <h2>To make a prairie (1755)</h2>
+        <blockquote><p><span>To make a prairie it takes a clover and one bee,</span> <span>One clover, and a bee.</span> <span>And revery.</span> <span>The revery alone will do,</span> <span>If bees are few.</span></p></blockquote>
+        <figcaption>Emily Dickinson</figcaption>
+      </figure>
     </div>
   </div>
 
@@ -202,6 +197,6 @@
 
   <div class="grain" aria-hidden="true"></div>
 
-  <script type="module" src="js/main.js?v=dba16fc643"></script>
+  <script type="module" src="js/main.js?v=887d18d711"></script>
 </body>
 </html>

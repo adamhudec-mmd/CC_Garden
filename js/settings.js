@@ -37,8 +37,9 @@ export const DEFAULTS = {
   sprayAmount: 0.01, // share of each stroke's specks that stray out around it, 0..0.9
   // how far each brush's stray specks reach, as a multiple of its radius (one per brush)
   sprayRanges: [0.5, 0.5, 0.3],
-  albumLayout: 'spread', // how the album's book is laid out: 'spread', 'card' or 'specimen' (js/album.js)
-  demoWeeks: true, // the album shows three made-up weeks before this one (js/weeks.js)
+  albumColumns: 3, // how many columns the album lays its flowers out in
+  albumGap: 15, // px of empty space above and below the album's paper
+  albumTitleSpace: 63, // px from the top of the album's paper to the word "album"
   // the fine spray on the album's words (#spray-fine in index.html)
   textSpray: {
     thick: 1.1, // px each letter is thickened by
@@ -86,10 +87,6 @@ function migrate(saved) {
     if (saved.sprayAmount === 0.05) delete saved.sprayAmount;
     if (saved.sprayRange === 0.95) delete saved.sprayRange;
   }
-  // the album became a book: its paper strip's columns and gaps are gone
-  delete saved.albumColumns;
-  delete saved.albumGap;
-  delete saved.albumTitleSpace;
   // the fineness went to 2× by default; one picked while trying it out takes it
   if ((saved.version || 0) < 16) delete saved.detail;
   // the brushes got new default sizes; settings saved with the old ones take them

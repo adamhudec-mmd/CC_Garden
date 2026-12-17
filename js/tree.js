@@ -39,6 +39,7 @@ export class TreeScene extends Scene {
       still: () => this.still,
     });
     this.way = root.querySelector('.way');
+    this.poem = root.querySelector('.swing-poem'); // a note hanging off the swing
     this.hover = { way: false };
     this.#bind();
     this.boot();
@@ -73,6 +74,7 @@ export class TreeScene extends Scene {
   }
 
   changed() {
+    this.poem.classList.toggle('shown', this.isHere);
     // nothing to press while it's coming or going
     this.way.inert = !this.isHere;
     if (!this.isHere) this.hub.leave();
@@ -121,6 +123,23 @@ export class TreeScene extends Scene {
     });
   }
 
+  // The poem's note hangs from the middle of the swing's seat (its picture's
+  // bottom, less the paper round it), going to and fro with it; where there's
+  // no room under the seat, it's tied to the swing's left rope instead and
+  // hangs beside it.
+  #hangPoem() {
+    const { s, pivot } = this;
+    const sway = this.hub.sway || 0;
+    const seat = (this.swing.h - KNOT - 10) * s;
+    const under = seat + 18 + this.poem.offsetHeight <= this.h - pivot.y - 8;
+    const lx = under ? (this.swing.w / 2) * s : this.swing.w * 0.19 * s;
+    const ly = under ? seat : seat * 0.3;
+    const x = pivot.x + lx + sway * ly;
+    const y = pivot.y + ly;
+    this.poem.classList.toggle('beside', !under);
+    this.poem.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) matrix(1, 0, ${sway.toFixed(4)}, 1, 0, 0) translateX(${under ? '-50%' : 'calc(-100% - 4px)'})`;
+  }
+
   // ---------- frames ----------
 
   draw(ctx, t) {
@@ -140,6 +159,7 @@ export class TreeScene extends Scene {
     ctx.transform(1, 0, this.hub.sway, 1, 0, 0);
     put(this.swing, 0, -KNOT * s);
     ctx.restore();
+    this.#hangPoem();
 
     // the vine pointing back to the garden, swaying from where it comes out
     // of the ground, more when wanted

@@ -289,19 +289,15 @@ const studio = new Studio({
     // the time spent tending it doesn't count, for anyone
     if (mode === 'shared') room.flowers.patch({ [flower.id]: { tendedAt: flower.tendedAt } });
   },
+  // keeping a flower picks it: into the album, out of the garden
+  onKeep(pixels, colors, flower) {
+    if (!album.add(pixels, colors)) return false;
+    garden.remove(flower);
+    return true;
+  },
 });
 
-// The album shows every flower in the garden; its shovel digs one up, and it
-// withers away for everyone.
-const album = new Album({ onOpen: () => settle(), onClose: () => settle(), garden, onDig: dig });
-
-function dig(f) {
-  if (f.dugAt != null) return;
-  f.dugAt = Date.now();
-  if (f.simulated) return; // only a picture of what might be: it just goes
-  if (mode === 'shared') room.flowers.patch({ [f.id]: { dugAt: f.dugAt } });
-  else save();
-}
+const album = new Album({ onOpen: () => settle(), onClose: () => settle() });
 
 for (const id of ['draw', 'prompt']) {
   document.getElementById(id).addEventListener('click', () => {

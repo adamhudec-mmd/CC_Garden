@@ -246,15 +246,6 @@ export class Flower {
     this.#paint();
   }
 
-  // Paint it as it looks with `bloom` and `stem` (0..1) of it gone, whatever
-  // the time (the album's past weeks, js/weeks.js). The garden's next update
-  // paints it as it is now again.
-  paintGone(bloom, stem = 0) {
-    this.bloomGone = this.stemGone = -1;
-    [this.level, this.stemLevel, this.extLevel] = this.#levels(bloom, this.stemMask ? stem : 0);
-    this.#paint();
-  }
-
   #paint() {
     const st = this.stem;
     paintWithered(this.img.data, this.pixels, this.rgb, this, this.level, this.stemMask && { mask: this.stemMask, w: this.stemLevel });

@@ -47,6 +47,7 @@ export class Intro extends Scene {
     this.onEnter = onEnter;
     this.door = root.querySelector('.door');
     this.signBtn = root.querySelector('.sign');
+    this.poem = root.querySelector('.gate-poem'); // a note pinned under the sign
     this.reader = root.querySelector('.reader');
     this.sheet = this.reader.querySelector('.reader-sheet');
     this.closeBtn = this.reader.querySelector('.reader-close');
@@ -123,6 +124,7 @@ export class Intro extends Scene {
   }
 
   changed() {
+    this.poem.classList.toggle('shown', this.isHere);
     this.door.setAttribute('aria-disabled', String(!this.isHere));
     // nothing to press while it's coming or going, or while the board is open
     this.door.inert = this.signBtn.inert = !this.isHere || this.reading;
@@ -236,6 +238,12 @@ export class Intro extends Scene {
       width: `${sign.w * s}px`,
       height: `${sign.h * s}px`,
       transformOrigin: `${nx * s}px ${ny * s}px`,
+    });
+    // the poem's note, pinned to the fence a little way under the sign
+    Object.assign(this.poem.style, {
+      left: `${Math.min(nail.x - nx * s + 10 * s, w - Math.max(150, (sign.w - 20) * s) - 10)}px`,
+      top: `${nail.y - ny * s + sign.h * s + 14 * s}px`,
+      width: `${Math.max(150, (sign.w - 20) * s)}px`,
     });
     this.#runFence();
   }

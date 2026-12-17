@@ -16,9 +16,10 @@ const PAPER = { x: -10, y: 5, size: 272 };
 // The drawing sheet. Nobody chooses a colour or a brush: they are picked at
 // random from the dev-mode lists, once per drawing or anew for every stroke.
 export class Studio {
-  constructor({ onPlant, onLeave }) {
+  constructor({ onPlant, onLeave, onKeep }) {
     this.onPlant = onPlant;
     this.onLeave = onLeave;
+    this.onKeep = onKeep;
     this.el = document.getElementById('studio');
     this.paper = document.getElementById('paper');
     this.paper.width = this.paper.height = ART; // (index.html says 144: the grid at fineness 1)
@@ -32,6 +33,7 @@ export class Studio {
     this.dirty = false;
 
     this.plantBtn = document.getElementById('plant');
+    this.keepBtn = document.getElementById('keep');
     this.sheet = this.el.querySelector('.sheet');
     this.eraseBtn = this.el.querySelector('[data-tool="erase"]');
 
@@ -83,6 +85,12 @@ export class Studio {
     else this.#pickColor();
     this.#pickBrush();
     this.plantBtn.setAttribute('aria-label', flower ? 'replant' : 'plant');
+    // only a flower from the garden can be kept in the album
+    this.keepBtn.hidden = !flower;
+    delete this.keepBtn.dataset.note;
+    this.flight?.cancel();
+    this.el.inert = false;
+    this.el.classList.remove('flying');
     this.el.hidden = false;
     this.#render();
   }
@@ -140,9 +148,10 @@ export class Studio {
     });
     document.getElementById('leave').addEventListener('click', () => this.#leave());
     this.plantBtn.addEventListener('click', () => this.#plant());
+    this.keepBtn.addEventListener('click', () => this.#keep());
 
     window.addEventListener('keydown', (e) => {
-      if (!this.isOpen || e.target.closest?.('#dev')) return;
+      if (!this.isOpen || this.el.inert || e.target.closest?.('#dev')) return;
       if (e.key === 'Escape') this.#leave();
       else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -173,6 +182,36 @@ export class Studio {
     const { pixels, colors } = this.#compact();
     this.close();
     this.onPlant(pixels, colors, f);
+  }
+
+  // Put what's on the paper into the album. The flower is picked: it leaves
+  // the garden and lives on only in the album.
+  #keep() {
+    const { pixels, colors } = this.#compact();
+    if (!this.onKeep(pixels, colors, this.flower)) {
+      this.keepBtn.dataset.note = 'album full'; // the browser refused to store more
+      return;
+    }
+    this.el.inert = true; // nothing to press while it flies
+    this.el.classList.add('flying');
+    this.#flyInto(document.getElementById('album-open'), () => this.#leave());
+  }
+
+  // The sheet shrinks away into the album word.
+  #flyInto(target, done) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return done();
+    const a = this.sheet.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    this.flight = this.sheet.animate(
+      [
+        { transform: 'none', opacity: 1 },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.06) rotate(-14deg)`, opacity: 0.5 },
+      ],
+      { duration: 520, easing: 'cubic-bezier(.55,0,.75,.2)', fill: 'forwards' },
+    );
+    this.flight.onfinish = done;
   }
 
   #snapshot() {
@@ -292,6 +331,7 @@ export class Studio {
       // a new flower needs at least one stroke of its own (the stem alone isn't one);
       // an existing one may be cleared away entirely
       this.plantBtn.disabled = !this.flower && (empty || this.strokes === 0);
+      this.keepBtn.disabled = empty;
     });
   }
 }
