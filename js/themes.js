@@ -284,7 +284,7 @@ function sparkle(k, x, y, s, hex) {
 export const THEMES = [
   {
     id: 'coffee',
-    prompt: 'a flower that had way too much coffee',
+    prompt: 'flowers that had way too much coffee',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -315,7 +315,7 @@ export const THEMES = [
   },
   {
     id: 'moon',
-    prompt: 'a flower that grew on the moon',
+    prompt: 'flowers that grew on the moon',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -361,7 +361,7 @@ export const THEMES = [
   },
   {
     id: 'hat',
-    prompt: 'a flower wearing a tiny hat',
+    prompt: 'flowers wearing a tiny hat',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -410,7 +410,7 @@ export const THEMES = [
   },
   {
     id: 'sleepy',
-    prompt: 'a very, very sleepy flower',
+    prompt: 'very, very sleepy flowers',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -454,7 +454,7 @@ export const THEMES = [
   },
   {
     id: 'circles',
-    prompt: 'a flower made only of circles',
+    prompt: 'flowers made only of circles',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -491,7 +491,7 @@ export const THEMES = [
   },
   {
     id: 'shy',
-    prompt: 'the shyest flower in the garden',
+    prompt: 'the shyest flowers in the garden',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -518,7 +518,7 @@ export const THEMES = [
   },
   {
     id: 'sea',
-    prompt: 'a flower from the bottom of the sea',
+    prompt: 'flowers from the bottom of the sea',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -588,7 +588,7 @@ export const THEMES = [
   },
   {
     id: 'creature',
-    prompt: "a flower that's secretly a little creature",
+    prompt: 'flowers that are secretly little creatures',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -622,7 +622,7 @@ export const THEMES = [
   },
   {
     id: 'love',
-    prompt: "a flower that's head over heels in love",
+    prompt: 'flowers that are head over heels in love',
     draw(k) {
       const { rand } = k;
       const t = k.stem();
@@ -662,7 +662,7 @@ export const THEMES = [
   },
   {
     id: 'rain',
-    prompt: 'a flower ready for a rainy day',
+    prompt: 'flowers ready for a rainy day',
     draw(k) {
       const { rand } = k;
       const t = k.stem();

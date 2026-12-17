@@ -23,12 +23,13 @@
       "./js/hand.js": "./js/hand.js?v=385f183d4f",
       "./js/hint.js": "./js/hint.js?v=43552bc425",
       "./js/hub.js": "./js/hub.js?v=d8db705d20",
-      "./js/intro.js": "./js/intro.js?v=345e0e89c3",
+      "./js/intro.js": "./js/intro.js?v=079d6be30c",
       "./js/main.js": "./js/main.js?v=887d18d711",
       "./js/meadow.js": "./js/meadow.js?v=111105a214",
       "./js/noise.js": "./js/noise.js?v=1df01a7235",
       "./js/picture.js": "./js/picture.js?v=d84ded9bf5",
       "./js/places.js": "./js/places.js?v=ef406ac7a9",
+      "./js/poem.js": "./js/poem.js?v=2cdc54deaa",
       "./js/printer.js": "./js/printer.js?v=18608f0f3b",
       "./js/scene.js": "./js/scene.js?v=08898c9cf1",
       "./js/seed.js": "./js/seed.js?v=c2c3bd3918",
@@ -37,12 +38,12 @@
       "./js/stems.js": "./js/stems.js?v=301e3530af",
       "./js/store.js": "./js/store.js?v=8e8ac1c886",
       "./js/studio.js": "./js/studio.js?v=247b6b1885",
-      "./js/themes.js": "./js/themes.js?v=03ac8457a9",
-      "./js/tree.js": "./js/tree.js?v=d0372bdab8"
+      "./js/themes.js": "./js/themes.js?v=20d62c9d90",
+      "./js/tree.js": "./js/tree.js?v=aebab6dc90"
     }
   }
   </script>
-  <link rel="stylesheet" href="style.css?v=c191711711">
+  <link rel="stylesheet" href="style.css?v=2a77f6c8dc">
 </head>
 <body>
   <!-- Sprays the edges of words, like the brush: the outline is softened, then
@@ -113,7 +114,7 @@
 
   <div id="studio" hidden>
     <div class="studio-inner">
-      <p class="prompt studio-prompt"><span class="prompt-label">this week’s flower:</span> <span class="prompt-text"></span></p>
+      <p class="prompt studio-prompt"><span class="prompt-label">this week, draw</span> <span class="prompt-text"></span></p>
       <div class="sheet">
         <canvas id="paper" width="144" height="144"></canvas>
       </div>
@@ -156,11 +157,18 @@
          Pressing it takes it down to read -->
     <button type="button" class="sign" aria-label="read the sign by the gate: what this garden is"></button>
 
-    <!-- a poem on a note pinned to the fence under the sign (js/intro.js) -->
-    <figure class="poem gate-poem" aria-label="a poem on the fence">
-      <blockquote><p><span>“In the cherry blossom's shade</span> <span>there's no such thing</span> <span>as a stranger.”</span></p></blockquote>
-      <figcaption>― Kobayashi Issa</figcaption>
-    </figure>
+    <!-- a poem on a little note pinned to the fence under the sign: pressed,
+         it opens out as a letter (js/poem.js) -->
+    <button type="button" class="poem-note gate-note" aria-label="read the poem on the note by the sign"></button>
+    <section class="poem-reader gate-poem" hidden role="dialog" aria-modal="true" aria-label="a poem by Kobayashi Issa">
+      <div class="reader-inner">
+        <article class="poem-sheet">
+          <blockquote><p><span>“In the cherry blossom's shade</span> <span>there's no such thing</span> <span>as a stranger.”</span></p></blockquote>
+          <p class="poem-by">― Kobayashi Issa</p>
+        </article>
+        <button type="button" class="poem-close word icon" aria-label="put the poem back"><i class="glyph"></i></button>
+      </div>
+    </section>
 
     <section class="reader" hidden role="dialog" aria-modal="true" aria-labelledby="board-title">
       <div class="reader-inner">
@@ -183,13 +191,20 @@
     <canvas aria-hidden="true"></canvas>
     <div class="tree-ui">
       <button type="button" class="way" aria-label="back to the garden"></button>
-      <!-- a poem on a note hanging off the swing, swinging with it (js/tree.js) -->
-      <figure class="poem swing-poem" aria-label="a poem on the swing">
-        <h2>To make a prairie (1755)</h2>
-        <blockquote><p><span>To make a prairie it takes a clover and one bee,</span> <span>One clover, and a bee.</span> <span>And revery.</span> <span>The revery alone will do,</span> <span>If bees are few.</span></p></blockquote>
-        <figcaption>Emily Dickinson</figcaption>
-      </figure>
+      <!-- a poem on a little note tied to the swing, swinging with it: pressed,
+           it opens out as a letter (js/poem.js) -->
+      <button type="button" class="poem-note swing-note" aria-label="read the poem on the note on the swing"></button>
     </div>
+    <section class="poem-reader swing-poem" hidden role="dialog" aria-modal="true" aria-label="To make a prairie, by Emily Dickinson">
+      <div class="reader-inner">
+        <article class="poem-sheet">
+          <h2>To make a prairie (1755)</h2>
+          <p class="poem-by">Emily Dickinson</p>
+          <blockquote><p><span>To make a prairie it takes a clover and one bee,</span> <span>One clover, and a bee.</span> <span>And revery.</span> <span>The revery alone will do,</span> <span>If bees are few.</span></p></blockquote>
+        </article>
+        <button type="button" class="poem-close word icon" aria-label="put the poem back"><i class="glyph"></i></button>
+      </div>
+    </section>
   </div>
 
   <aside id="dev" hidden aria-label="dev settings"></aside>

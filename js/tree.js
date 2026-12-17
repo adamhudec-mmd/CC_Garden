@@ -11,6 +11,7 @@ import { artScale } from './config.js';
 import { loadPicture } from './picture.js';
 import { Scene } from './scene.js';
 import { Hub } from './hub.js';
+import { PoemNote } from './poem.js';
 
 const NOBODY = () => [];
 
@@ -39,7 +40,8 @@ export class TreeScene extends Scene {
       still: () => this.still,
     });
     this.way = root.querySelector('.way');
-    this.poem = root.querySelector('.swing-poem'); // a note hanging off the swing
+    // a poem on a note tied to the swing
+    this.poem = new PoemNote(root.querySelector('.swing-note'), root.querySelector('.swing-poem'), { still: () => this.still });
     this.hover = { way: false };
     this.#bind();
     this.boot();
@@ -74,7 +76,9 @@ export class TreeScene extends Scene {
   }
 
   changed() {
-    this.poem.classList.toggle('shown', this.isHere);
+    this.poem.button.classList.toggle('shown', this.isHere);
+    this.poem.button.inert = !this.isHere;
+    if (!this.isHere) this.poem.close({ now: true });
     // nothing to press while it's coming or going
     this.way.inert = !this.isHere;
     if (!this.isHere) this.hub.leave();
@@ -123,21 +127,22 @@ export class TreeScene extends Scene {
     });
   }
 
-  // The poem's note hangs from the middle of the swing's seat (its picture's
-  // bottom, less the paper round it), going to and fro with it; where there's
-  // no room under the seat, it's tied to the swing's left rope instead and
-  // hangs beside it.
+  // The poem's note is tied to the swing's left rope, a little way down, and
+  // hangs beside it, going to and fro with it.
   #hangPoem() {
     const { s, pivot } = this;
     const sway = this.hub.sway || 0;
-    const seat = (this.swing.h - KNOT - 10) * s;
-    const under = seat + 18 + this.poem.offsetHeight <= this.h - pivot.y - 8;
-    const lx = under ? (this.swing.w / 2) * s : this.swing.w * 0.19 * s;
-    const ly = under ? seat : seat * 0.3;
+    const nw = Math.max(46, 60 * s); // (big enough to press on a phone)
+    const lx = this.swing.w * 0.19 * s;
+    const ly = (this.swing.h - KNOT - 10) * s * 0.32;
     const x = pivot.x + lx + sway * ly;
     const y = pivot.y + ly;
-    this.poem.classList.toggle('beside', !under);
-    this.poem.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) matrix(1, 0, ${sway.toFixed(4)}, 1, 0, 0) translateX(${under ? '-50%' : 'calc(-100% - 4px)'})`;
+    const b = this.poem.button;
+    b.style.width = `${nw}px`;
+    b.style.height = `${(nw * 132) / 140}px`;
+    b.style.left = `${(x - nw).toFixed(1)}px`;
+    b.style.top = `${y.toFixed(1)}px`;
+    b.style.transform = `matrix(1, 0, ${sway.toFixed(4)}, 1, 0, 0) rotate(-8deg)`;
   }
 
   // ---------- frames ----------

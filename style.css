@@ -558,7 +558,7 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 #tree > canvas { touch-action: none; }
 #tree .tree-ui { position: absolute; inset: 0; pointer-events: none; }
 #tree .tree-ui > * { pointer-events: auto; }
-#tree .tree-ui > .poem { pointer-events: none; } /* (there to be read, not pressed) */
+
 
 /* the way back: over the curly vine the canvas draws coming up out of the
    bottom edge (js/tree.js puts it in place); it sways more when wanted, which
@@ -637,56 +637,72 @@ body:has(#album:not([hidden])) .garden-prompt { visibility: hidden; }
 .reader-sheet .reader-credits span { display: block; padding-left: 1em; text-indent: -1em; }
 /* the dashes run together into one line */
 .reader-sheet .reader-rule { letter-spacing: -0.12em; }
-/* Poems on paper notes: one pinned to the fence under the sign at the gate,
-   one hanging off the swing at the tree (it swings with it). Written by hand
-   like the board, there to be read, not pressed. */
-.poem {
+/* Poems on little notes (img/note@2x.png): one pinned to the fence under the
+   sign at the gate, one tied to the swing at the tree (it swings with it).
+   Pressed, a note opens out as a letter on sprayed paper (img/frame.png),
+   like the board, with the X under it to put it back (js/poem.js). */
+.poem-note {
   position: absolute;
-  margin: 0;
-  padding: 14px 16px 12px;
-  background: #fffdf6;
-  box-shadow: 0 1px 2px rgba(42, 37, 48, 0.12), 0 6px 16px rgba(42, 37, 48, 0.14);
-  color: var(--ink);
-  font-size: 16px;
-  line-height: 1.3;
-  pointer-events: none;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: url("img/note@2x.png") center / contain no-repeat;
+  image-rendering: pixelated;
+  cursor: pointer;
   opacity: 0;
   transition: opacity 500ms ease;
+  transform-origin: 50% 4px; /* (it hangs from its pin) */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.poem.shown { opacity: 1; }
-.poem::before { /* a pin, or the string's knot */
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -4px;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
-  border-radius: 50%;
-  background: var(--ink);
+.poem-note.shown { opacity: 1; }
+.poem-note:focus-visible { outline: none; }
+/* wanted, it swings on its pin, as the sign does on its nail */
+.poem-note:hover, .poem-note:focus-visible { animation: note-sway 1.3s ease-out; }
+@keyframes note-sway {
+  0% { rotate: 0deg; }
+  18% { rotate: -11deg; }
+  40% { rotate: 7deg; }
+  62% { rotate: -4deg; }
+  82% { rotate: 1.5deg; }
+  100% { rotate: 0deg; }
 }
-.poem :is(h2, blockquote, p) { margin: 0; font: inherit; }
-.poem h2 { margin-bottom: 8px; font-weight: 600; filter: url(#spray-note); }
-.poem blockquote p span { display: block; }
-.poem blockquote { filter: url(#spray-note); }
-.poem figcaption { margin-top: 8px; font-size: 14px; color: #6f6a76; filter: url(#spray-note); }
-.gate-poem { rotate: 2deg; }
-.swing-poem { left: 0; top: 0; width: 250px; transform-origin: 50% 0; }
-.swing-poem::after { /* the string down from the seat */
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  height: 14px;
-  border-left: 1.5px solid var(--ink);
+@media (prefers-reduced-motion: reduce) { .poem-note:hover, .poem-note:focus-visible { animation: none; } }
+.poem-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--veil);
+  animation: veil-in 220ms ease both;
 }
-/* tied to the rope beside the swing: the knot on the note's right edge */
-.swing-poem.beside { transform-origin: 100% 0; }
-.swing-poem.beside::before { left: auto; right: -4px; top: 10px; margin: 0; }
-.swing-poem.beside::after { display: none; }
+.poem-reader[hidden] { display: none; }
+.poem-reader.closing { animation: none; background-color: transparent; transition: background-color 360ms ease; }
+.poem-reader.closing .poem-close { opacity: 0; transition: opacity 160ms ease; }
+.poem-sheet {
+  width: min(500px, calc(100vw - 32px));
+  padding: 14% 13% 15%;
+  background: url("img/frame.png") center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1.35;
+}
+.poem-sheet :is(h2, p, blockquote) { margin: 0; font: inherit; filter: url(#spray-note); }
+.poem-sheet h2 { font-weight: 600; }
+.poem-sheet blockquote span { display: block; }
+.poem-sheet .poem-by { margin: 2px 0 18px; font-size: 0.8em; color: #6f6a76; }
+.gate-poem .poem-by { margin: 18px 0 0; }
+.poem-close { --glyph: image-set(url("img/icon-x-big.png") 1x, url("img/icon-x-big@2x.png") 2x); }
+.poem-close .glyph { width: 80px; height: 80px; }
+.swing-note { transform-origin: 90% 6px; } /* (tied to the rope by its corner) */
 @media (max-width: 520px) {
-  .poem { padding: 11px 12px 10px; font-size: 14px; }
-  .swing-poem { width: 210px; }
+  .poem-sheet { font-size: min(19px, 4.8vw); }
 }
 .reader-close { --glyph: image-set(url("img/icon-x-big.png") 1x, url("img/icon-x-big@2x.png") 2x); }
 .reader-close .glyph { width: 80px; height: 80px; }
