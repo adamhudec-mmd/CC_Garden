@@ -1,6 +1,6 @@
-// The way in. The sprayed fence with its gate swung open (img/gate@2x.png and
-// img/fence@2x.png, cut from the original export in _assets and sprayed finer
-// by tools/make-assets.mjs), running on past both edges of the screen.
+// The way in. The sprayed fence with its gate swung open (img/gate.png and
+// img/fence.png, cut from the original export in _assets, as in Moritz's
+// version), running on past both edges of the screen.
 // Hovering the gap between gate and fence brings up the leafy arrow from the
 // "enter the garden" drawing (img/arrow@2x.png),
 // pointing in; pressing it makes the whole picture wither away the way a
@@ -65,8 +65,8 @@ export class Intro extends Scene {
 
   async loadPictures() {
     [this.gateDrawing, this.fenceDrawing, this.arrow, this.sign] = await Promise.all([
-      loadPicture('img/gate@2x.png'),
-      loadPicture('img/fence@2x.png'),
+      loadPicture('img/gate.png'),
+      loadPicture('img/fence.png'),
       loadPicture('img/arrow@2x.png'),
       loadPicture('img/sign@2x.png'),
     ]);
